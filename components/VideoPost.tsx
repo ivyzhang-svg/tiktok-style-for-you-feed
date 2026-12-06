@@ -139,18 +139,41 @@ export function useWatchTracking(activityId: string, label: string, root: React.
   return { ref, paused, togglePause };
 }
 
-/** A thin bar showing how far into the clip you are. Updated every frame while playing, without re-rendering. */
+/**
+ * A thin bar showing how far into the clip you are. Updated every frame, without
+ * re-rendering, and only while this video plays (the others are paused).
+ */
 function Progress({ video }: { video: React.RefObject<HTMLVideoElement | null> }) {
   const bar = useRef<HTMLDivElement>(null);
   useEffect(() => {
+    const v = video.current;
+    if (!v) return;
     let frame = 0;
+    const draw = () => {
+      if (bar.current && v.duration) bar.current.style.transform = `scaleX(${v.currentTime / v.duration})`;
+    };
     const tick = () => {
-      const v = video.current;
-      if (v && bar.current && v.duration) bar.current.style.transform = `scaleX(${v.currentTime / v.duration})`;
+      draw();
       frame = requestAnimationFrame(tick);
     };
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
+    const start = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(tick);
+    };
+    const stop = () => {
+      cancelAnimationFrame(frame);
+      draw();
+    };
+    v.addEventListener("play", start);
+    v.addEventListener("pause", stop);
+    v.addEventListener("seeked", draw);
+    if (!v.paused) start();
+    return () => {
+      stop();
+      v.removeEventListener("play", start);
+      v.removeEventListener("pause", stop);
+      v.removeEventListener("seeked", draw);
+    };
   }, [video]);
   return (
     <div aria-hidden className="fy-progress pointer-events-none absolute inset-x-3 h-[2px] overflow-hidden rounded-full bg-white/25">

@@ -78,6 +78,8 @@ async function configureGroup() {
       console.warn(`For You: ${rankingStatus.reason} The feed is shown newest first.`);
       return;
     }
+    // Busy, slow or down: try again on the next request, don't change the ranking.
+    if ((err as { apiError?: { StatusCode?: number } }).apiError?.StatusCode !== 400) throw err;
     // Ranking is on, but Stream didn't accept the score: fall back to its own preset.
     const why = errorMessage(err);
     await feeds.updateFeedGroup({ ...base, ranking: { type: "expression", for_you: { enabled: true, preset: "for_you_v2" } } });
@@ -172,8 +174,22 @@ export async function seedForYou(userId: string) {
   await client.feeds.upsertUserInterests({ user_id: userId, interests: [{ tag: "sunset", weight: 0.4 }] });
 }
 
-/** Adds one view (or many) to a video's `custom.watch` totals. */
-export async function addWatch(activityId: string, add: WatchTotals) {
+/**
+ * Adds one view (or many) to a video's `custom.watch` totals.
+ *
+ * It reads the totals, then writes them back, so two updates to the same video
+ * at once would lose one. Updates to a video run one after another (per server
+ * instance; a busy production app would use an atomic counter instead).
+ */
+const watchUpdates = new Map<string, Promise<unknown>>();
+export function addWatch(activityId: string, add: WatchTotals) {
+  const run = (watchUpdates.get(activityId) ?? Promise.resolve()).catch(() => {}).then(() => addWatchNow(activityId, add));
+  watchUpdates.set(activityId, run);
+  run.finally(() => watchUpdates.get(activityId) === run && watchUpdates.delete(activityId)).catch(() => {});
+  return run;
+}
+
+async function addWatchNow(activityId: string, add: WatchTotals) {
   const client = getStreamClient();
   const { activity } = await client.feeds.getActivity({ id: activityId });
   const w: WatchTotals = { ...NO_WATCH, ...activity.custom?.watch };
@@ -204,14 +220,23 @@ export async function boostInterests(userId: string, tags: string[]) {
  * For each video, the friends who liked it: likes (from Stream) by demo cast
  * members the visitor follows (from Stream). The crowd isn't counted as friends.
  */
+const castLikes = new Map<string, { at: number; likes: Promise<Array<{ id: string; name: string }>> }>();
 export async function friendLikes(userId: string, activityIds: string[]) {
   const feeds = getStreamClient().feeds;
-  const likes = await Promise.all(
-    activityIds.map(async (activity_id) => {
-      const { reactions } = await feeds.queryActivityReactions({ activity_id, limit: 50 });
-      return reactions.filter((r) => r.type === "like" && r.user.id.startsWith("cast-")).map((r) => ({ id: r.user.id, name: r.user.name ?? r.user.id }));
-    }),
-  );
+  // The cast's likes are written when a demo is set up, so a minute-old copy is
+  // fine, and it saves a Stream call per video on every read of the feed.
+  const likesOf = (activity_id: string) => {
+    const hit = castLikes.get(activity_id);
+    if (hit && Date.now() - hit.at < 60_000) return hit.likes;
+    const likes = feeds
+      .queryActivityReactions({ activity_id, limit: 50 })
+      .then(({ reactions }) => reactions.filter((r) => r.type === "like" && r.user.id.startsWith("cast-")).map((r) => ({ id: r.user.id, name: r.user.name ?? r.user.id })));
+    likes.catch(() => castLikes.delete(activity_id));
+    if (castLikes.size > 5_000) castLikes.clear();
+    castLikes.set(activity_id, { at: Date.now(), likes });
+    return likes;
+  };
+  const likes = await Promise.all(activityIds.map(likesOf));
   const followed = await followedAuthors(userId, likes.flat().map((u) => u.id));
   return new Map(activityIds.map((id, i) => [id, likes[i].filter((u) => followed.has(u.id)).map((u) => u.name)]));
 }

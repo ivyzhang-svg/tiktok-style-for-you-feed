@@ -1,12 +1,9 @@
 // POST /api/reset
 //
 // Clears the visitor's demo: deletes their feeds (posts, plus the likes,
-// comments and follows on them, plus their notifications) and their Stream
-// user, then gives the visitor a fresh demo user.
-//
-// Why a fresh user instead of only deleting notifications? Stream deduplicates
-// notifications (the same person liking the same post twice only notifies
-// once), so leftover likes and follows would block new notifications.
+// comments and follows on them) and their Stream user, then gives the
+// visitor a fresh demo user, so watch totals, interests and feedback start
+// from zero too.
 import { NextResponse, after } from "next/server";
 import { getStreamClient } from "@/lib/stream-server";
 import { ensureDemoUser, issueNewDemoUserId, readDemoUserId } from "@/lib/demo-user";

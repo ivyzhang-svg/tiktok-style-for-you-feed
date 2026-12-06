@@ -72,12 +72,13 @@ export async function POST(request: Request) {
     }
     const after = await rankOf();
     const cause = action === "binge" ? `${VIEWERS} people watched this twice` : `${VIEWERS} people skipped this`;
-    const name = `“${activity.text}”`;
+    // Short: the Demo card already names the video.
+    const did = action === "binge" ? `${VIEWERS} people watched it twice and ${LIKERS} liked it` : `${VIEWERS} people skipped it`;
     const message = !rankingStatus.on
-      ? `${cause.replace("this", name)}${action === "binge" ? ` and ${LIKERS} liked it` : " after a second"}. Its numbers changed, but Stream ranking isn't enabled for this organization yet, so the order stays the same.`
+      ? `${did}. Ranking isn't on for this Stream organization yet, so the order stays the same.`
       : before === after
-        ? `${cause.replace("this", name)}. It stays at #${after}.`
-        : `${cause.replace("this", name)}. Stream moved it from #${before} to #${after}.`;
+        ? `${did}. It stays at #${after}.`
+        : `${did}. Stream moved it from #${before} to #${after}.`;
     return NextResponse.json({
       message,
       view: "foryou",

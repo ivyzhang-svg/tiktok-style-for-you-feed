@@ -12,9 +12,11 @@ A complete Next.js app that shows how to build a TikTok-style **For You** video 
 
 Every visitor gets their own demo account. Swipe through videos, and use the **Demo** controls to have demo viewers watch, finish and rewatch a video, then see the feed's order change.
 
-**Built with** [Stream Feeds](https://getstream.io/activity-feeds/) ([`@stream-io/feeds-react-sdk`](https://www.npmjs.com/package/@stream-io/feeds-react-sdk) in the browser, [`@stream-io/node-sdk`](https://www.npmjs.com/package/@stream-io/node-sdk) on the server), Next.js 16 (App Router), Tailwind CSS and Motion.
+A video feed needs people and posts around it, so around it is a small but complete app, and every part of it runs on Stream Feeds too: a home timeline of friends' photos, posting, likes, comments with threaded replies, sending, saves and collections, follows and a profile. See [The rest of the app](#the-rest-of-the-app).
 
 **Building a notification inbox instead?** The companion repo shows how to build an Instagram-style notification feed with Stream Feeds: grouped notifications, an unread badge that stays in sync, and seen and read state. See **[instagram-style-notification-feed](https://github.com/ivyzhang-svg/instagram-style-notification-feed)**.
+
+**Built with** [Stream Feeds](https://getstream.io/activity-feeds/) ([`@stream-io/feeds-react-sdk`](https://www.npmjs.com/package/@stream-io/feeds-react-sdk) in the browser, [`@stream-io/node-sdk`](https://www.npmjs.com/package/@stream-io/node-sdk) on the server), Next.js 16 (App Router), Tailwind CSS and Motion.
 
 ## Quick start
 
@@ -32,7 +34,7 @@ Add your `STREAM_API_KEY` and `STREAM_API_SECRET` from the [Stream dashboard](ht
 npm run dev
 ```
 
-Open http://localhost:3000. More detail is in [Run it yourself](#run-it-yourself).
+Open http://localhost:3000. More detail, the Stream CLI route and troubleshooting are in [Run it yourself](#run-it-yourself).
 
 ## Contents
 
@@ -45,13 +47,15 @@ Open http://localhost:3000. More detail is in [Run it yourself](#run-it-yourself
   - [How do I personalize the feed for each user?](#how-do-i-personalize-the-feed-for-each-user)
   - [Copy this into your app](#copy-this-into-your-app)
 - **Go further**
+  - [Use cases](#use-cases)
   - [Which Stream plan do I need?](#which-stream-plan-do-i-need)
   - [FAQ](#faq): cold start, "why am I seeing this", one creator filling the feed and more
+  - [The rest of the app](#the-rest-of-the-app): the video player, Friends and Following, sending, saves and collections, home timeline, comments and threads, people, profile
   - [Build it yourself vs. Stream Feeds](#build-it-yourself-vs-stream-feeds)
 - **This repo**
-  - [Run it yourself](#run-it-yourself)
+  - [Run it yourself](#run-it-yourself) and [Troubleshooting](#troubleshooting)
   - [Building this with an AI coding agent?](#building-this-with-an-ai-coding-agent)
-  - [How the demo works](#how-the-demo-works)
+  - [How the demo works](#how-the-demo-works) and [What this demo doesn't do](#what-this-demo-doesnt-do)
 
 ---
 
@@ -167,7 +171,7 @@ In the browser, from the `<video>` element and an `IntersectionObserver`. Stream
 
 | Signal | How to measure it |
 | --- | --- |
-| **Time in view** (`dwell_ms`) | From when at least half the post is on screen until it leaves, or the tab is hidden |
+| **Time in view** (`dwell_ms`) | From when at least 60% of the video is on screen until it leaves, or the tab is hidden |
 | **Watch time** (`watched_ms`) | How long the video actually played while on screen: add up small forward steps of `currentTime` on `timeupdate`, so seeking doesn't count |
 | **Completion** | `currentTime` reaches 95% of `duration` for the first time in a play-through |
 | **Rewatch** | The video loops back to the start after a completion |
@@ -223,7 +227,7 @@ export function useWatchTracking(activityId: string) {
 
     const io = new IntersectionObserver(
       ([entry]) => {
-        if (entry.intersectionRatio >= 0.5) {
+        if (entry.intersectionRatio >= 0.6) {
           inViewSince ??= performance.now();
           video.play().catch(() => {});
         } else {
@@ -231,7 +235,7 @@ export function useWatchTracking(activityId: string) {
           endView();
         }
       },
-      { threshold: [0, 0.5] },
+      { threshold: [0, 0.6] },
     );
     const onHidden = () => document.visibilityState === "hidden" && endView();
 
@@ -477,6 +481,23 @@ export function ForYou({ apiKey, user }: { apiKey: string; user: { id: string; n
 
 ---
 
+## Use cases
+
+The same `foryou` feed works anywhere people scroll through more than they could pick themselves. Some examples, and what each one ranks on in Stream:
+
+| App | What's in the feed | What ranks it |
+| --- | --- | --- |
+| Short video (this demo) | Full-screen clips from people you follow, popular clips and clips that match your interests | Watch time, completions and rewatches in `custom.watch`, plus likes, comments, shares and saves |
+| Photo sharing | A discovery tab of photos from people you don't follow yet | Built in: reactions, comments and bookmarks; `interest_tags` on each post for the `interest` selector |
+| News or blog reader | Articles on the topics a reader keeps finishing | Read time and scroll depth in `custom`, the way this app stores watch time; tags from the `text_interest_tags` processor |
+| Music or podcasts | Tracks and episodes from followed artists and similar ones | Listens and completions in `custom`; "Show less like this" with `activityFeedback` |
+| Marketplace | Listings that match what a buyer saves | Saves (`bookmark_count`) and `interest_tags`; "Not interested" with `activityFeedback({ hide: true })` |
+| Learning app | Lessons from followed teachers and on topics the learner finishes | Completions in `custom`, and `upsertUserInterests` when a lesson is finished |
+
+Whatever you can measure in the browser can go in an activity's `custom` field and into the `score`; see [How do I rank a video feed by watch time?](#how-do-i-rank-a-video-feed-by-watch-time)
+
+---
+
 ## Which Stream plan do I need?
 
 | Feature | Plan |
@@ -565,7 +586,81 @@ Yes, but a small one: to sign user tokens, to configure the `foryou` feed group 
 
 ---
 
+## The rest of the app
+
+Everything around the For You ranking, by feature. Each one is a few Stream Feeds calls; the files are linked.
+
+### The video player: tap, double-tap and progress
+
+Each video is a muted, looping `<video>` that plays while at least 60% of it is on screen and the tab is visible, and starts from the top on every new view. One tap pauses. Two taps like it with `client.addActivityReaction({ activity_id, type: "like" })`; a double-tap only ever likes, and the heart on the side unlikes with `deleteActivityReaction`. A thin bar shows how far into the clip you are, updated every frame with `requestAnimationFrame` rather than React state. On a desktop, one mouse-wheel flick or arrow key moves one video ([`components/VideoPost.tsx`](components/VideoPost.tsx), [`components/ForYouView.tsx`](components/ForYouView.tsx)).
+
+### Friends, Following and For You
+
+The three tabs at the top of the video feed read the same `foryou:<id>` feed. **For You** shows it as Stream ranks it. **Following** keeps the videos by creators your `timeline` follows, and **Friends** keeps the videos that people you follow liked ("Liked by @kai.disposable and 1 other friend"). The server works both out when it reads the ranked feed ([`app/api/for-you/route.ts`](app/api/for-you/route.ts), [`lib/for-you.ts`](lib/for-you.ts)):
+
+```ts
+// Who liked this video...
+const { reactions } = await client.feeds.queryActivityReactions({ activity_id, limit: 50 });
+
+// ...and which of them, or of the videos' creators, you follow
+const { follows } = await client.feeds.queryFollows({
+  filter: { source_feed: `timeline:${userId}`, target_feed: { $in: userIds.map((id) => `user:${id}`) } },
+  limit: 100,
+});
+```
+
+### Sending
+
+Send is a repost: a new activity in your own `user` feed with `parent_id` set to the video. Stream counts it in the video's `share_count`, the heaviest engagement count in the score (`4 * ln(1 + share_count)`), and your followers' timelines get it too ([`components/SendSheet.tsx`](components/SendSheet.tsx)):
+
+```ts
+await client.addActivity({ feeds: [`user:${me.id}`], type: "share", parent_id: post.id, text: "" });
+```
+
+Your profile leaves out activities with `type: "share"`, so reposts don't show up as your own posts. "Send in a message" is shown but turned off: messaging one person is Stream Chat, not Feeds.
+
+### Saves and collections
+
+Save is a bookmark, `client.addBookmark({ activity_id })`, counted in the video's `bookmark_count`, which is in the score. After a save, a "Saved" bar offers **Save to collection**. Collections are bookmark folders: `client.queryBookmarkFolders()` lists them, and `client.updateBookmark` moves the save into one (`new_folder_id`) or into a new one (`new_folder: { name }`) ([`components/SaveToCollection.tsx`](components/SaveToCollection.tsx)).
+
+A bookmark sits in one folder or none, and `deleteBookmark` only finds it when you pass that `folder_id`. So the app keeps track of the folder, and if Stream says the bookmark isn't there, finds it with `queryBookmarks` and removes it from wherever it is ([`lib/saves.ts`](lib/saves.ts)):
+
+```ts
+try {
+  await client.deleteBookmark({ activity_id: post.id, folder_id: folder });
+} catch {
+  const { bookmarks } = await client.queryBookmarks({ filter: { activity_id: post.id }, limit: 10 });
+  for (const b of bookmarks) await client.deleteBookmark({ activity_id: post.id, folder_id: b.folder?.id });
+}
+```
+
+### Home: friends' photos
+
+Home is your `timeline` feed. Your timeline follows your friends' `user` feeds, so Stream fills it with their posts. It's created with `onNewActivity: () => "add-to-start"` so friends' new posts arrive over WebSocket, and the ones that arrive while you're scrolled down wait behind a "New posts" pill. Double-tap a photo to like it, and pull down to refresh. "Not interested" is `client.activityFeedback({ activity_id, hide: true })`, and reporting is `client.moderation.flag(...)` ([`components/FeedView.tsx`](components/FeedView.tsx), [`components/PullToRefresh.tsx`](components/PullToRefresh.tsx)).
+
+Posting is one call from the client: `` client.addActivity({ feeds: [`user:${userId}`], type: "post", text, attachments: [{ type: "image", image_url }] }) `` ([`components/NewPostPage.tsx`](components/NewPostPage.tsx)).
+
+### Comments and threaded replies
+
+Comments open on their own page. `useActivityComments({ feed, activity })` loads them, and `client.addComment({ object_id, object_type: "activity", comment })` adds one. A reply is a comment with a `parent_id`, and `useActivityComments({ feed, parentComment })` loads a comment's replies, so threads open on demand. Comment likes are `client.addCommentReaction`. After you reply to a demo friend, they answer a moment later ([`components/PostPage.tsx`](components/PostPage.tsx)).
+
+### People
+
+The People tab lists your new followers with a Follow back button, the people you follow as a grid of their latest posts, and a few suggestions. Followers come from `client.queryFollows({ filter: { target_feed: "user:<you>", … } })`, merged with `useFollowers(feed)`, which is watched, so a new follower appears live ([`components/FriendsView.tsx`](components/FriendsView.tsx)). Following someone is a follow from your `timeline` feed to their `user` feed, which is also what puts their posts on Home ([`components/FollowButton.tsx`](components/FollowButton.tsx)):
+
+```ts
+await client.feed("timeline", myId).follow(`user:${theirId}`);
+```
+
+### Profile
+
+Your posts are your `user` feed, read with `useFeedActivities(userFeed)`, minus your reposts. Follower and following counts come with the feeds: `useFeedMetadata(userFeed).follower_count` and `useFeedMetadata(timeline).following_count`. The likes count is summed from each post's `reaction_groups.like.count` ([`components/ProfileView.tsx`](components/ProfileView.tsx)).
+
+---
+
 ## Build it yourself vs. Stream Feeds
+
+What a For You video feed needs, and where it comes from with Stream Feeds:
 
 | What it needs | Build it yourself | With Stream Feeds |
 | --- | --- | --- |
@@ -608,6 +703,8 @@ You need Node.js 20 or newer and a free [Stream account](https://getstream.io/tr
    getstream env --target web && mv .env .env.local
    ```
 
+   `--target web` writes the `STREAM_API_KEY` and `STREAM_API_SECRET` names this app reads. The secret is never printed.
+
 3. **Start it**
 
    ```bash
@@ -618,7 +715,21 @@ You need Node.js 20 or newer and a free [Stream account](https://getstream.io/tr
 
 **Use a separate Stream app for this demo.** It sets the `foryou` feed group's ranking for the whole app. So that one visitor's views never reorder another visitor's feed, the demo writes each visitor's own copy of the videos into their `foryou:<id>` feed and uses only the `following` selector, which reads activities added to the feed itself. A real app would add `popular` and `interest`.
 
-**Deploying:** click **Deploy with Vercel** at the top of this page. Vercel copies the repo to your GitHub account and asks for `STREAM_API_KEY` and `STREAM_API_SECRET`.
+**Deploying:** click **Deploy with Vercel** at the top of this page. Vercel copies the repo to your GitHub account and asks for `STREAM_API_KEY` and `STREAM_API_SECRET`. Or import the repo in Vercel yourself and add those two environment variables.
+
+### Troubleshooting
+
+| What you see | What to do |
+| --- | --- |
+| "Couldn't start the demo: Missing STREAM_API_KEY" | Add `STREAM_API_KEY` and `STREAM_API_SECRET` to `.env.local` (see step 2), then stop and restart `npm run dev`. Next.js only reads env files when it starts. |
+| "Couldn't connect to Stream" | The key and secret don't match. Copy both from the same app in the [Stream dashboard](https://dashboard.getstream.io), then restart the dev server. |
+| "Setting up your demo" takes several seconds | Expected for each new visitor: the first visit creates the demo creators, their videos and your followers, and sets the `foryou` feed group's ranking. If Stream answers "too many requests" during setup, the server waits and tries again, up to 4 times ([`lib/stream-server.ts`](lib/stream-server.ts)). |
+| Behind the scenes says "Not ranked yet", or a Demo control says "Stream ranking isn't enabled for this organization yet" | Feed ranking isn't enabled for your Stream organization. Ask Stream support to turn it on. Until then the feed is newest first, and watch data is still saved. The server checks again every two minutes, so the feed starts ranking without a restart. |
+| "Open For You and pick a video first." | **Make this video blow up** and **Everyone skips this one** act on the video on screen. Open the For You tab, let a video play, then try again. |
+| "Slow down a little and try again in a minute." | The **Demo** controls allow 20 actions a minute from the same network (IP address). Wait a minute. |
+| "Everyone's posted for now." | You've used up the demo friends' new posts. Choose **Start over** (in the **Demo** controls or your profile menu). |
+| Videos don't play in a background tab | Expected. A video only plays while the tab is visible, so time in a hidden tab doesn't count as watch time. Switch back and it plays from the start. |
+| Videos don't autoplay on an iPhone | Low Power Mode blocks autoplay on every website. Tap a video to play it, or turn Low Power Mode off. |
 
 ---
 
@@ -648,6 +759,13 @@ flowchart LR
   B -- "user token: read foryou, like, comment,<br/>follow, show more / less" --> S
 ```
 
+- **No sign-up.** Each visitor gets their own demo user, kept in an `httpOnly` cookie ([`lib/demo-user.ts`](lib/demo-user.ts)), with their own copy of the videos, so one visitor's views never reorder another's feed. The demo opens on the For You tab.
+- **Demo controls** call [`/api/simulate`](app/api/simulate/route.ts). **Make this video blow up** has 30 viewers watch the video on screen twice and 10 like it; **Everyone skips this one** has 30 viewers swipe away after a second. They're written into `custom.watch` the same way `/api/watch` writes real views, and the result says where Stream moved the video. **A friend posts** adds a photo to Home. On a wide screen the controls sit beside the phone; on a phone they're the **Demo** button ([`components/SidePanels.tsx`](components/SidePanels.tsx), [`components/TryItSheet.tsx`](components/TryItSheet.tsx)).
+- **Behind the scenes** sits beside the phone on a wide screen: the video on screen's score with its real numbers plugged in, and the feed as Stream ranked it ([`components/ForYouPanel.tsx`](components/ForYouPanel.tsx)).
+- **The order holds while you swipe.** Stream ranks the feed when it's read, so the refresh button at the top reads it again. A video that moved up gets a "Moved up #5 → #2" tag, with the reason when a Demo control caused it.
+- **Start over** calls [`/api/reset`](app/api/reset/route.ts), which deletes your demo feeds and user and gives you a fresh one.
+- **Safe to leave public.** The API secret is only read server-side, user tokens are signed on the server, `/api/simulate` and `/api/watch` are rate-limited per IP, and `/api/watch` clamps every number it's sent.
+
 | Where | What |
 | --- | --- |
 | [`app/api/token/route.ts`](app/api/token/route.ts) | Signs user tokens (the only place the secret is used for auth) |
@@ -667,15 +785,18 @@ flowchart LR
 
 ### What this demo doesn't do
 
+This is a demo, so a few things are simplified. If you use it as a starting point, here's what to change for production:
+
 - **Sign-in.** Visitors get a throwaway demo user from a cookie. Use your real authentication in the token and watch routes.
 - **Exact counting under load.** The `custom.watch` totals are read, then written, per view. Use your own store or Enterprise metrics in production; see [How do I send watch time…](#how-do-i-send-watch-time-and-engagement-data-to-stream).
+- **Rate limiting.** The limits on `/api/simulate` and `/api/watch` are kept in each server's memory, so on Vercel each server instance counts separately. Use a shared store (for example Redis) for real limits.
 - **Uploads.** Videos are the demo's own clips. A real app would upload them and run them through moderation.
 
 ---
 
 ## Credits and license
 
-Videos are the author's own (location data removed). Profile pictures are from [Unsplash](https://unsplash.com) under the Unsplash License. The app is a demo and isn't affiliated with TikTok. It uses no TikTok branding or assets.
+Photos and videos are the author's own (location data removed). Profile pictures are from [Unsplash](https://unsplash.com) under the Unsplash License. The app is a demo and isn't affiliated with TikTok. It uses no TikTok branding or assets.
 
 The code is [MIT licensed](LICENSE). The photos and videos in `public/images` and `public/videos` are not covered by the MIT license: they're the author's own and are included only for this demo.
 

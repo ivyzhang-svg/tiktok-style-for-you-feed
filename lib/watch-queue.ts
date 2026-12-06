@@ -39,7 +39,14 @@ export function setLive(next: Live | null) {
   emit();
 }
 
-async function flush() {
+// One send at a time: a slow send isn't overlapped by the next 5-second tick
+// (anything queued meanwhile goes in the next one).
+let sending: Promise<void> | null = null;
+function flush() {
+  return (sending ??= send().finally(() => (sending = null)));
+}
+
+async function send() {
   if (queue.length === 0) return;
   const batch = queue.splice(0, 50);
   let results: Array<{ activity_id: string; watch: LogEntry["totals"] }> = [];

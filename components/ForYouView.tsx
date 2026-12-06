@@ -273,7 +273,10 @@ export function ForYouView({ feed }: { feed: Feed }) {
             <VideoPost activity={post} root={scroller} onDoubleTap={() => like(post)} />
             <Overlay
               post={post}
-              why={tab === "friends" ? likedBy(info.get(post.id)?.friends_liked ?? []) : (info.get(post.id)?.why ?? null)}
+              // Friends: which friends liked it. Following: nothing (it's all people you follow). For You: Stream's reason.
+              why={
+                tab === "friends" ? likedBy(info.get(post.id)?.friends_liked ?? []) : tab === "following" ? null : (info.get(post.id)?.why ?? null)
+              }
               moved={tab === "foryou" ? movedUp[post.id] : undefined}
               onComments={() => setCommentsFor(post.id)}
               onSend={() => setSendFor(post)}
@@ -474,7 +477,7 @@ function FeedbackSheet({
               </button>
             </div>
             <SheetRow icon={<RiThumbUpLine size={20} />} label="Show more like this" hint={post.interest_tags.map((t) => `#${t}`).join(" ")} onClick={() => onPick(post, "show_more")} />
-            <SheetRow icon={<RiThumbDownLine size={20} />} label="Show less like this" hint="After 3, these tags leave your feed" onClick={() => onPick(post, "show_less")} />
+            <SheetRow icon={<RiThumbDownLine size={20} />} label="Show less like this" hint="After a few, videos with these tags rank lower" onClick={() => onPick(post, "show_less")} />
             <SheetRow icon={<RiEyeOffLine size={20} />} label="Not interested" hint="Hides this video from all your feeds" onClick={() => onPick(post, "hide")} />
           </motion.div>
         </motion.div>

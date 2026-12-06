@@ -1,9 +1,8 @@
 // A tiny in-memory sliding-window rate limiter.
 //
 // On Vercel each serverless instance has its own memory, so this is a
-// best-effort guard, not a global one. The hard limit for the demo is the
-// per-user notification cap in /api/simulate, which is stored in Stream itself.
-// For a stricter global limit, swap this for Upstash Redis / Vercel KV.
+// best-effort guard, not a global one. For a strict global limit, swap this
+// for Upstash Redis / Vercel KV.
 
 const hits = new Map<string, number[]>();
 
