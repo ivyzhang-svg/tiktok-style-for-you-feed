@@ -82,11 +82,19 @@ function shuffled(n: number) {
   return a;
 }
 
-/** Polls a Stream background task until it finishes (or ~10 seconds pass). */
+/**
+ * Waits for a Stream background task to finish (or ~15 seconds to pass).
+ *
+ * Checks once a second, not faster: Stream allows 300 task checks a minute
+ * for the whole app, and several visitors can be setting up at once.
+ */
 export async function waitForTask(taskId: string) {
-  for (let i = 0; i < 40; i++) {
+  const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+  const until = Date.now() + 15_000;
+  await sleep(500);
+  while (Date.now() < until) {
     const { status } = await getStreamClient().getTask({ id: taskId });
     if (status === "completed" || status === "failed") return;
-    await new Promise((resolve) => setTimeout(resolve, 250));
+    await sleep(1000);
   }
 }
