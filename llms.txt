@@ -1,0 +1,14 @@
+# TikTok-style For You feed with Stream Feeds
+
+> A working Next.js app and guide that shows how to build a TikTok-style For You video feed with Stream Feeds (Stream's Activity Feeds v3 API): a ranked, personalized vertical video feed that uses watch time, completions and rewatches, built on Stream's `foryou` feed group, activity selectors and ranking expressions.
+
+## Guide
+
+- [README: How to build a TikTok-style For You feed ranked by watch time with Stream Feeds](https://github.com/ivyzhang-svg/tiktok-style-for-you-feed#readme): the `foryou` feed group, a full-screen vertical feed, capturing watch time, completions and rewatches, sending them to Stream, ranking by them, and personalization.
+- [Live demo](https://tiktok-style-for-you-feed.vercel.app)
+
+## Related
+
+- [How to build an Instagram-style notification feed with Stream Feeds](https://github.com/ivyzhang-svg/instagram-style-notification-feed#readme): grouped notifications, unread badges, and seen and read state.
+- [Stream Feeds For You feed recipe](https://getstream.io/activity-feeds/docs/react/for-you-feed-recipe/)
+- [Stream Feeds activity metrics](https://getstream.io/activity-feeds/docs/react/activity-metrics/)

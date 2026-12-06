@@ -1,0 +1,360 @@
+@import "tailwindcss";
+
+/*
+ * A small, fictional photo-sharing app used to demo Stream Feeds.
+ * Neutral white (or black) paper and frosted glass chrome, so the photos carry
+ * the color. One signal color, Instagram red, means "new" (unread dots, the bell badge) and "liked".
+ */
+@theme {
+  --font-sans: var(--font-figtree), system-ui, -apple-system, sans-serif;
+
+  --color-paper: #ffffff;
+  --color-backdrop: #f0f0f0;
+  --color-ink: #0c0c0c;
+  --color-muted: #737373;
+  --color-line: rgba(0, 0, 0, 0.08);
+  --color-signal: #ff3040;
+  --color-signal-ink: #d7002b; /* deeper, for small text (AA contrast) */
+  --color-tab-idle: #5c5c5c; /* tab bar icons that aren't selected */
+  --color-bubble: #efefef; /* someone else's message */
+  --color-field: #f2f2f2; /* filled text fields */
+  --color-panel: #ffffff; /* solid version of the glass panel */
+  --color-menu: rgba(255, 255, 255, 0.98); /* menus inside the header */
+  --color-demo: #ffffff; /* demo controls, not app UI */
+  --color-demo-active: #f2f2f2;
+  --color-error-bg: rgba(179, 9, 60, 0.08);
+  --color-error: #8a0a2f;
+
+  /* Every CSS transition: quick, with a strong ease-out, so presses and
+     state changes start moving at once instead of easing in. */
+  --default-transition-duration: 160ms;
+  --default-transition-timing-function: cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+:root {
+  color-scheme: light dark;
+  --glass-bg: rgba(255, 255, 255, 0.62);
+  --glass-hi: rgba(255, 255, 255, 0.9);
+  --glass-hi-2: rgba(255, 255, 255, 0.22);
+  --glass-panel-bg: rgba(255, 255, 255, 0.9);
+  --glass-active-bg: rgba(255, 255, 255, 0.8);
+  --glass-active-hi: rgba(255, 255, 255, 1);
+  --bar-bg: rgba(255, 255, 255, 0.78);
+  --bar-hi: rgba(255, 255, 255, 0.55);
+}
+
+/* Dark mode: the same tokens, night values. It follows the phone's setting,
+   unless the demo's Appearance switch picked one (data-theme on <html>). */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --color-paper: #000000;
+  --color-backdrop: #0a0a0a;
+  --color-ink: #f5f5f5;
+  --color-muted: #a8a8a8;
+  --color-line: rgba(255, 255, 255, 0.1);
+  --color-signal: #ff3040;
+  --color-signal-ink: #ff6b7d;
+  --color-tab-idle: #a8a8a8;
+  --color-bubble: #262626;
+  --color-field: #1c1c1c;
+  --color-panel: #1c1c1c;
+  --color-menu: rgba(28, 28, 28, 0.98);
+  --color-demo: #121212;
+  --color-demo-active: #262626;
+  --color-error-bg: rgba(240, 80, 110, 0.14);
+  --color-error: #ff9db0;
+  --glass-bg: rgba(38, 38, 38, 0.62);
+  --glass-hi: rgba(255, 255, 255, 0.12);
+  --glass-hi-2: rgba(255, 255, 255, 0.04);
+  --glass-panel-bg: rgba(28, 28, 28, 0.9);
+  --glass-active-bg: rgba(255, 255, 255, 0.14);
+  --glass-active-hi: rgba(255, 255, 255, 0.16);
+  --bar-bg: rgba(0, 0, 0, 0.74);
+  --bar-hi: rgba(255, 255, 255, 0.06);
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --color-paper: #000000;
+    --color-backdrop: #0a0a0a;
+    --color-ink: #f5f5f5;
+    --color-muted: #a8a8a8;
+    --color-line: rgba(255, 255, 255, 0.1);
+    --color-signal: #ff3040;
+    --color-signal-ink: #ff6b7d;
+    --color-tab-idle: #a8a8a8;
+    --color-bubble: #262626;
+    --color-field: #1c1c1c;
+    --color-panel: #1c1c1c;
+    --color-menu: rgba(28, 28, 28, 0.98);
+    --color-demo: #121212;
+    --color-demo-active: #262626;
+    --color-error-bg: rgba(240, 80, 110, 0.14);
+    --color-error: #ff9db0;
+    --glass-bg: rgba(38, 38, 38, 0.62);
+    --glass-hi: rgba(255, 255, 255, 0.12);
+    --glass-hi-2: rgba(255, 255, 255, 0.04);
+    --glass-panel-bg: rgba(28, 28, 28, 0.9);
+    --glass-active-bg: rgba(255, 255, 255, 0.14);
+    --glass-active-hi: rgba(255, 255, 255, 0.16);
+    --bar-bg: rgba(0, 0, 0, 0.74);
+    --bar-hi: rgba(255, 255, 255, 0.06);
+  }
+}
+
+body {
+  background: var(--color-backdrop);
+  color: var(--color-ink);
+  -webkit-font-smoothing: antialiased;
+  /* Figtree runs a little loose at text sizes; pull it in slightly. */
+  letter-spacing: -0.012em;
+}
+
+/*
+ * Frosted glass, the way iOS-style floating bars do it: no hard outline,
+ * just a soft highlight on the top edge where light would catch, and a
+ * barely-there hairline to separate it from the photo underneath.
+ */
+.glass {
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: blur(30px) saturate(1.8);
+  backdrop-filter: blur(30px) saturate(1.8);
+  box-shadow:
+    inset 0 1px 0.5px var(--glass-hi),
+    inset 0 -1px 1px var(--glass-hi-2),
+    0 0 0 0.5px rgba(0, 0, 0, 0.06),
+    0 10px 30px rgba(0, 0, 0, 0.12);
+}
+
+/* Glass for panels that hold text (sheets, menus, toasts): the same frost,
+   but denser, so small text stays readable over dark photos. */
+.glass-panel {
+  background: var(--glass-panel-bg);
+  -webkit-backdrop-filter: blur(30px) saturate(1.15);
+  backdrop-filter: blur(30px) saturate(1.15);
+}
+
+/* The lighter capsule behind an active tab or pressed glass button. */
+.glass-active {
+  background: var(--glass-active-bg);
+  box-shadow:
+    inset 0 1px 0 var(--glass-active-hi),
+    0 1px 3px rgba(0, 0, 0, 0.06);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-ink);
+  outline-offset: 2px;
+}
+
+/* Black artwork (the Stream mark) turned white in dark mode. */
+:root[data-theme="dark"] .invert-in-dark {
+  filter: invert(1);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .invert-in-dark {
+    filter: invert(1);
+  }
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Sticky top bar: real glass. Translucent paper with a strong blur, so
+   photos soften as they pass underneath, and a hairline of light at the
+   bottom edge instead of a drawn border. */
+.top-bar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: var(--bar-bg);
+  -webkit-backdrop-filter: blur(24px) saturate(1.8);
+  backdrop-filter: blur(24px) saturate(1.8);
+  box-shadow: inset 0 -0.5px 0 var(--bar-hi), 0 0.5px 0 rgba(17, 17, 17, 0.04);
+}
+
+/*
+ * On a laptop or desktop, show the app inside a phone-sized frame centered on
+ * the page, rather than a column the full height of the window. The frame is
+ * its own scroll area, and `transform` makes it the anchor for the app's
+ * fixed elements (tab bar, Demo button, toasts, post pages), so they stay
+ * inside the phone. Phones get the app full screen as before.
+ */
+/* The demo's panels beside the phone: wide screens only (below). */
+.stage-panel {
+  display: none;
+}
+@media (min-width: 1180px) and (min-height: 760px) {
+  .stage-panel {
+    display: block;
+    position: fixed;
+    z-index: 80;
+    width: 288px;
+    top: calc((100dvh - min(844px, 100dvh - 96px)) / 2);
+    max-height: min(844px, calc(100dvh - 96px));
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+  .stage-left {
+    right: calc(50% + 195px + 40px);
+  }
+  .stage-right {
+    left: calc(50% + 195px + 40px);
+  }
+}
+
+/* "Reduce transparency" in the device's settings: frosted surfaces go solid. */
+@media (prefers-reduced-transparency: reduce) {
+  .glass,
+  .glass-panel,
+  .top-bar,
+  .status-bar {
+    background: var(--color-panel) !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+}
+
+/* Only drawn inside the desktop phone frame (below). */
+.status-bar {
+  display: none;
+}
+
+@media (min-width: 768px) and (min-height: 760px) {
+  html,
+  body {
+    height: 100%;
+    overflow: hidden;
+  }
+  .app-stage {
+    height: 100dvh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .app-frame {
+    width: 390px;
+    max-width: 390px;
+    /* 48px of room above and below, so the shadow fades out inside the window. */
+    height: min(844px, calc(100dvh - 96px));
+    min-height: 0;
+    border-radius: 44px;
+    overflow: hidden;
+    transform: translateZ(0);
+    box-shadow:
+      0 0 0 0.5px rgba(0, 0, 0, 0.1),
+      0 12px 32px rgba(0, 0, 0, 0.12),
+      0 2px 8px rgba(0, 0, 0, 0.06);
+  }
+  /* The phone's status bar sits above the app; everything starts below it. */
+  .app-frame {
+    --status-h: 54px;
+  }
+  .status-bar {
+    position: absolute;
+    inset-inline: 0;
+    top: 0;
+    z-index: 70;
+    height: var(--status-h);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 4px 26px 0 48px;
+    color: var(--color-ink);
+    background: var(--bar-bg);
+    -webkit-backdrop-filter: blur(24px) saturate(1.8);
+    backdrop-filter: blur(24px) saturate(1.8);
+    pointer-events: none;
+    font-family: -apple-system, "SF Pro Text", system-ui, sans-serif;
+  }
+  .status-time {
+    font-size: 16px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+  .status-island {
+    position: absolute;
+    left: 50%;
+    top: 11px;
+    width: 122px;
+    height: 35px;
+    margin-left: -61px;
+    border-radius: 999px;
+    background: #000;
+  }
+  .status-icons {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  /* Sticky headers stick to the padding edge, so they land right under it. */
+  .app-scroll {
+    padding-top: var(--status-h);
+  }
+  .app-scroll {
+    height: 100%;
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+  .app-scroll::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* Room for the floating tab bar (56px tall, 20px or the safe area below it),
+   so the last row ends just above it, with a slim gap like Instagram. */
+.pb-nav {
+  padding-bottom: calc(56px + max(20px, env(safe-area-inset-bottom)) + var(--nav-gap, 10px));
+}
+
+/* For You: one full-screen video per swipe (components/ForYouView.tsx).
+   Phones: the whole screen. Wide screens: the phone frame under the status bar. */
+.fy-stage {
+  height: 100dvh;
+  overflow: hidden;
+}
+.fy-scroller {
+  height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-snap-type: y mandatory;
+  scrollbar-width: none;
+}
+.fy-scroller::-webkit-scrollbar {
+  display: none;
+}
+.fy-slide {
+  height: 100%;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+}
+/* Above the floating tab bar (56px + its bottom gap). */
+.fy-caption {
+  bottom: calc(56px + max(20px, env(safe-area-inset-bottom)) + 18px);
+}
+/* Phones: also clear the floating Demo button above the tab bar's right end. */
+.fy-rail {
+  bottom: calc(56px + max(20px, env(safe-area-inset-bottom)) + 72px);
+}
+/* Same breakpoint as the phone frame above. */
+@media (min-width: 768px) and (min-height: 760px) {
+  .fy-stage {
+    height: calc(min(844px, 100dvh - 96px) - var(--status-h));
+  }
+}
+/* Wide screens: the Demo controls sit beside the phone, so the rail can sit lower. */
+@media (min-width: 1180px) and (min-height: 760px) {
+  .fy-rail {
+    bottom: calc(56px + max(20px, env(safe-area-inset-bottom)) + 22px);
+  }
+}
+/* The progress bar sits just above the floating tab bar, under the caption. */
+.fy-progress {
+  bottom: calc(56px + max(20px, env(safe-area-inset-bottom)) + 8px);
+}

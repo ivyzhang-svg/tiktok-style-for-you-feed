@@ -1,0 +1,682 @@
+# How to build a TikTok-style For You feed ranked by watch time with Stream Feeds
+
+A complete Next.js app that shows how to build a TikTok-style **For You** video feed with [Stream Feeds](https://getstream.io/activity-feeds/) (Stream's Activity Feeds v3 API):
+
+- **A personalized For You feed:** videos from people you follow, popular videos and videos that match your interests, in one ranked, full-screen vertical feed.
+- **Watch time, completions and rewatches,** measured in the browser.
+- **Sending that engagement to Stream,** and **ranking and personalizing the feed with it.** It works on Stream's free plan, and does more on paid plans.
+
+**[Open the live demo →](https://tiktok-style-for-you-feed.vercel.app)** &nbsp; [![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fivyzhang-svg%2Ftiktok-style-for-you-feed&env=STREAM_API_KEY,STREAM_API_SECRET&envDescription=Your%20Stream%20app%27s%20API%20key%20and%20secret&envLink=https%3A%2F%2Fdashboard.getstream.io&project-name=tiktok-style-for-you-feed&repository-name=tiktok-style-for-you-feed)
+
+![The demo app: the For You feed, the Demo controls that act on the video on screen, and the Friends tab](docs/hero.jpg)
+
+Every visitor gets their own demo account. Swipe through videos, and use the **Demo** controls to have demo viewers watch, finish and rewatch a video, then see the feed's order change.
+
+**Built with** [Stream Feeds](https://getstream.io/activity-feeds/) ([`@stream-io/feeds-react-sdk`](https://www.npmjs.com/package/@stream-io/feeds-react-sdk) in the browser, [`@stream-io/node-sdk`](https://www.npmjs.com/package/@stream-io/node-sdk) on the server), Next.js 16 (App Router), Tailwind CSS and Motion.
+
+**Building a notification inbox instead?** The companion repo shows how to build an Instagram-style notification feed with Stream Feeds: grouped notifications, an unread badge that stays in sync, and seen and read state. See **[instagram-style-notification-feed](https://github.com/ivyzhang-svg/instagram-style-notification-feed)**.
+
+## Quick start
+
+```bash
+git clone https://github.com/ivyzhang-svg/tiktok-style-for-you-feed.git
+```
+
+```bash
+cd tiktok-style-for-you-feed && npm install && cp .env.example .env.local
+```
+
+Add your `STREAM_API_KEY` and `STREAM_API_SECRET` from the [Stream dashboard](https://dashboard.getstream.io) to `.env.local` (a [free account](https://getstream.io/try-for-free/) is enough), then:
+
+```bash
+npm run dev
+```
+
+Open http://localhost:3000. More detail is in [Run it yourself](#run-it-yourself).
+
+## Contents
+
+- **Build the feed**
+  - [How do I build a For You feed with Stream Feeds?](#how-do-i-build-a-for-you-feed-with-stream-feeds)
+  - [How do I show a full-screen vertical video feed like TikTok?](#how-do-i-show-a-full-screen-vertical-video-feed-like-tiktok)
+  - [How do I capture watch time, completions and rewatches?](#how-do-i-capture-watch-time-completions-and-rewatches)
+  - [How do I send watch time and engagement data to Stream?](#how-do-i-send-watch-time-and-engagement-data-to-stream)
+  - [How do I rank a video feed by watch time?](#how-do-i-rank-a-video-feed-by-watch-time)
+  - [How do I personalize the feed for each user?](#how-do-i-personalize-the-feed-for-each-user)
+  - [Copy this into your app](#copy-this-into-your-app)
+- **Go further**
+  - [Which Stream plan do I need?](#which-stream-plan-do-i-need)
+  - [FAQ](#faq): cold start, "why am I seeing this", one creator filling the feed and more
+  - [Build it yourself vs. Stream Feeds](#build-it-yourself-vs-stream-feeds)
+- **This repo**
+  - [Run it yourself](#run-it-yourself)
+  - [Building this with an AI coding agent?](#building-this-with-an-ai-coding-agent)
+  - [How the demo works](#how-the-demo-works)
+
+---
+
+## How do I build a For You feed with Stream Feeds?
+
+Stream Feeds has a built-in `foryou` feed group for this. Every user reads their own feed, `foryou:<id>`. **Activity selectors** pick which posts are candidates, and the **ranking** puts them in order:
+
+| Selector | What it adds |
+| --- | --- |
+| `following` | Posts from people the user follows (from `foryou:<id>`'s follows) |
+| `popular` | Popular posts from everyone |
+| `interest` | Posts whose `interest_tags` match the user's top interests |
+
+A feed group can have up to three selectors. Configure the group once, from your server. This uses Stream's maintained `for_you_v2` ranking; [the ranking section](#how-do-i-rank-a-video-feed-by-watch-time) adds watch time to it:
+
+```ts
+// Node.js, server side. Run once, for example in a setup script.
+import { StreamClient } from "@stream-io/node-sdk";
+
+const client = new StreamClient(process.env.STREAM_API_KEY!, process.env.STREAM_API_SECRET!);
+
+await client.feeds.updateFeedGroup({
+  id: "foryou",
+  activity_selectors: [
+    { type: "following", cutoff_window: "2d" },
+    { type: "popular", cutoff_window: "2d" },
+    { type: "interest", cutoff_window: "2d" },
+  ],
+  activity_filter: { exclude_owner_activities: true }, // no own posts in your For You
+  ranking: {
+    type: "expression",
+    for_you: { enabled: true, preset: "for_you_v2" }, // engagement, freshness, feedback, affinity
+  },
+});
+```
+
+**Ranking has to be enabled for your Stream organization.** If it isn't, any `updateFeedGroup` call with a `ranking` fails with "feed ranking is not enabled for this organization". Ask Stream support to turn it on. The selectors work without it, newest first.
+
+`updateFeedGroup` replaces most of the group's settings, so send every setting you want each time. The selectors, default visibility and default follower role are kept if you leave them out; anything else, such as `ranking`, is reset.
+
+Tag each video with what it's about when you post it, so the `interest` selector has something to match:
+
+```ts
+await client.addActivity({
+  feeds: [`user:${userId}`],
+  type: "post",
+  text: "Sand dunes at golden hour",
+  interest_tags: ["travel", "desert", "golden-hour"],
+  attachments: [{ type: "video", asset_url: "https://example.com/dunes.mp4", image_url: "https://example.com/dunes.jpg" }],
+});
+```
+
+To tag posts from their text instead, add the `text_interest_tags` activity processor to the feed group people post to (for example `user`), not to `foryou`.
+
+The `following` selector reads what **`foryou:<id>`** follows, not what the timeline follows. When someone follows a creator, follow from both feeds:
+
+```ts
+await client.getOrCreateFollows({
+  follows: [
+    { source: `timeline:${myId}`, target: `user:${creatorId}` },
+    { source: `foryou:${myId}`, target: `user:${creatorId}` },
+  ],
+});
+```
+
+---
+
+## How do I show a full-screen vertical video feed like TikTok?
+
+Read `foryou:<id>` with the React SDK and render one post per screen. CSS scroll snapping gives the swipe-to-next feel without a gesture library. A page of 10 is plenty when each post fills the screen:
+
+```tsx
+"use client";
+import { useEffect, useMemo } from "react";
+import { useFeedActivities, useFeedsClient } from "@stream-io/feeds-react-sdk";
+import { VideoPost } from "./VideoPost";
+
+export function ForYouFeed({ userId }: { userId: string }) {
+  const client = useFeedsClient();
+  const feed = useMemo(() => client?.feed("foryou", userId), [client, userId]);
+  useEffect(() => {
+    feed?.getOrCreate({ limit: 10 });
+  }, [feed]);
+
+  const { activities = [], has_next_page, is_loading, loadNextPage } = useFeedActivities(feed) ?? {};
+
+  // Two screens from the end, load the next page.
+  function onScroll(e: React.UIEvent<HTMLDivElement>) {
+    const el = e.currentTarget;
+    const screensLeft = (el.scrollHeight - el.scrollTop - el.clientHeight) / el.clientHeight;
+    if (screensLeft < 2 && has_next_page && !is_loading) loadNextPage?.();
+  }
+
+  return (
+    <div onScroll={onScroll} style={{ height: "100dvh", overflowY: "scroll", scrollSnapType: "y mandatory" }}>
+      {activities.map((activity) => (
+        <section key={activity.id} style={{ height: "100dvh", scrollSnapAlign: "start", scrollSnapStop: "always" }}>
+          <VideoPost activity={activity} />
+        </section>
+      ))}
+    </div>
+  );
+}
+```
+
+When the app comes back from the background, keep the posts you already have instead of reading the first page again. If loading the next page fails with `pagination token expired` (tokens last about an hour), read the first page again.
+
+---
+
+## How do I capture watch time, completions and rewatches?
+
+In the browser, from the `<video>` element and an `IntersectionObserver`. Stream doesn't see your video player: your app measures, and Stream stores and ranks. Each time a video leaves the screen, the app sums up that view:
+
+| Signal | How to measure it |
+| --- | --- |
+| **Time in view** (`dwell_ms`) | From when at least half the post is on screen until it leaves, or the tab is hidden |
+| **Watch time** (`watched_ms`) | How long the video actually played while on screen: add up small forward steps of `currentTime` on `timeupdate`, so seeking doesn't count |
+| **Completion** | `currentTime` reaches 95% of `duration` for the first time in a play-through |
+| **Rewatch** | The video loops back to the start after a completion |
+
+```tsx
+// VideoPost.tsx
+"use client";
+import { useEffect, useRef } from "react";
+import type { ActivityResponse } from "@stream-io/feeds-react-sdk";
+import { trackView } from "./watch-queue";
+
+export function useWatchTracking(activityId: string) {
+  const ref = useRef<HTMLVideoElement>(null);
+
+  useEffect(() => {
+    const video = ref.current;
+    if (!video) return;
+    let inViewSince: number | null = null;
+    let watchedMs = 0;
+    let completions = 0;
+    let rewatches = 0;
+    let lastTime = 0;
+    let completedThisPass = false;
+
+    // One summary per view: sent when the video leaves the screen.
+    const endView = () => {
+      if (inViewSince === null) return;
+      trackView({
+        activity_id: activityId,
+        dwell_ms: Math.round(performance.now() - inViewSince),
+        watched_ms: Math.round(watchedMs),
+        completions,
+        rewatches,
+      });
+      inViewSince = null;
+      watchedMs = completions = rewatches = 0;
+    };
+
+    const onTimeUpdate = () => {
+      const t = video.currentTime;
+      const step = t - lastTime;
+      if (inViewSince !== null && step > 0 && step < 1.5) watchedMs += step * 1000; // playback, not a seek
+      if (!completedThisPass && video.duration && t >= video.duration * 0.95) {
+        completedThisPass = true;
+        completions++;
+      }
+      if (completedThisPass && step < -1 && t < 1) {
+        completedThisPass = false; // looped back to the start
+        rewatches++;
+      }
+      lastTime = t;
+    };
+
+    const io = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.intersectionRatio >= 0.5) {
+          inViewSince ??= performance.now();
+          video.play().catch(() => {});
+        } else {
+          video.pause();
+          endView();
+        }
+      },
+      { threshold: [0, 0.5] },
+    );
+    const onHidden = () => document.visibilityState === "hidden" && endView();
+
+    io.observe(video);
+    video.addEventListener("timeupdate", onTimeUpdate);
+    document.addEventListener("visibilitychange", onHidden);
+    return () => {
+      endView();
+      io.disconnect();
+      video.removeEventListener("timeupdate", onTimeUpdate);
+      document.removeEventListener("visibilitychange", onHidden);
+    };
+  }, [activityId]);
+
+  return ref;
+}
+
+export function VideoPost({ activity }: { activity: ActivityResponse }) {
+  const ref = useWatchTracking(activity.id);
+  const media = activity.attachments[0];
+  return <video ref={ref} src={media?.asset_url} poster={media?.image_url} muted loop playsInline />;
+}
+```
+
+`timeupdate` fires about four times a second, so the 1.5-second cap only skips real seeks.
+
+---
+
+## How do I send watch time and engagement data to Stream?
+
+Batch the view summaries in the browser and send them to a route on your server every few seconds, and when the page is hidden. The server knows who the user is and decides where each number goes in Stream:
+
+| Where it goes in Stream | What it's for | Plan |
+| --- | --- | --- |
+| The video's `custom.watch` (plays, seconds, completions, rewatches), with `updateActivityPartial` | Ranking every video by how it's watched | Any |
+| The viewer's interests, with `upsertUserInterests` | Showing each viewer more of the topics they finish | Any |
+| A `dwell` event, with `trackActivityMetrics` | Long dwells: creators a viewer keeps watching rank higher for them (`author_affinity`) | Paid |
+| Counters such as `watch_seconds`, with `trackActivityMetrics` | The same numbers as `custom.watch`, counted by Stream with per-user rate limits | Enterprise |
+
+```ts
+// watch-queue.ts (browser)
+type View = { activity_id: string; dwell_ms: number; watched_ms: number; completions: number; rewatches: number };
+let queue: View[] = [];
+
+export function trackView(view: View) {
+  queue.push(view);
+}
+
+function flush() {
+  if (queue.length === 0) return;
+  const views = queue.splice(0, 50);
+  fetch("/api/watch", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ views }),
+    keepalive: true, // still sent when the tab is closing
+  }).catch(console.error);
+}
+
+if (typeof window !== "undefined") {
+  setInterval(flush, 5000);
+  document.addEventListener("visibilitychange", () => document.visibilityState === "hidden" && flush());
+}
+```
+
+```ts
+// app/api/watch/route.ts (server). The user comes from your session, never from the request body.
+import { NextResponse } from "next/server";
+import { StreamClient } from "@stream-io/node-sdk";
+
+const client = new StreamClient(process.env.STREAM_API_KEY!, process.env.STREAM_API_SECRET!);
+const PAID = process.env.STREAM_FEEDS_PLAN === "paid" || process.env.STREAM_FEEDS_PLAN === "enterprise";
+
+type View = { activity_id: string; dwell_ms: number; watched_ms: number; completions: number; rewatches: number };
+const num = (n: unknown, max: number) => (typeof n === "number" && Number.isFinite(n) ? Math.min(Math.max(0, n), max) : 0);
+
+export async function POST(req: Request) {
+  const userId = await getSignedInUserId(); // your auth
+  const body = await req.json().catch(() => ({}));
+  const views: View[] = (Array.isArray(body.views) ? body.views : [])
+    .filter((v: View) => typeof v?.activity_id === "string")
+    .slice(0, 50)
+    .map((v: View) => ({
+      activity_id: v.activity_id,
+      dwell_ms: num(v.dwell_ms, 600_000),
+      watched_ms: num(v.watched_ms, 600_000),
+      completions: num(v.completions, 20),
+      rewatches: num(v.rewatches, 20),
+    }));
+
+  for (const v of views) {
+    if (v.watched_ms < 1000) continue; // scrolled past: not a play
+    // 1. Any plan: add this view to the video's totals, which the ranking reads.
+    const { activity } = await client.feeds.getActivity({ id: v.activity_id });
+    const w = { plays: 0, seconds: 0, completions: 0, rewatches: 0, ...activity.custom?.watch };
+    await client.feeds.updateActivityPartial({
+      id: v.activity_id,
+      user_id: activity.user.id, // server-side updates say which user they act as
+      set: {
+        "custom.watch": {
+          plays: w.plays + 1,
+          seconds: w.seconds + Math.round(v.watched_ms / 1000),
+          completions: w.completions + v.completions,
+          rewatches: w.rewatches + v.rewatches,
+        },
+      },
+    });
+    // 2. Any plan: a finished video nudges up the viewer's interest in its tags.
+    if (v.completions > 0 && activity.interest_tags?.length) await boostInterests(userId, activity.interest_tags);
+  }
+
+  // 3. Paid plans: dwell events, for long dwells (author_affinity).
+  if (PAID && views.length) {
+    await client.feeds.trackActivityMetrics({
+      user_id: userId,
+      events: views.map((v) => ({ activity_id: v.activity_id, metric: "dwell", dwell_ms: Math.round(v.dwell_ms) })),
+    });
+  }
+  return NextResponse.json({ ok: true });
+}
+
+async function boostInterests(userId: string, tags: string[]) {
+  const { interests } = await client.feeds.getUserInterests({ user_id: userId });
+  const weight = (tag: string) => interests.find((i) => i.tag === tag)?.weight ?? 0;
+  await client.feeds.upsertUserInterests({
+    user_id: userId,
+    interests: tags.map((tag) => ({ tag, weight: Math.min(1, weight(tag) + 0.1) })),
+  });
+}
+```
+
+Things to know:
+
+- **Totals in `custom.watch` are read, then written.** Two viewers finishing the same video in the same instant can overwrite each other's update. That's fine for a demo. In production, count views in your own database or Redis and write the totals to Stream every minute or so, or use Enterprise custom metrics, which Stream counts for you.
+- **Rate-limit the route** per user, like any write endpoint. Clamping the numbers, as above, stops one client from inflating a video's score.
+- **Why not send counters from the browser?** You can: `client.trackActivityMetrics({ events })` works with the user's token for the `views`, `clicks` and custom counters. But `dwell` needs `dwell_ms`, which the browser SDK's event type doesn't include yet (`@stream-io/feeds-client` 2.11). The free-plan totals need your API secret anyway.
+
+---
+
+## How do I rank a video feed by watch time?
+
+Put the watch numbers in the `foryou` group's ranking `score`. Start from Stream's `for_you_v2` formula and add terms for **average watch time per play**, **completion rate** and **rewatches per play**. Ranking by averages rather than totals stops older or already-popular videos from winning only because they were shown more often:
+
+```ts
+await client.feeds.updateFeedGroup({
+  id: "foryou",
+  activity_selectors: [
+    { type: "following", cutoff_window: "2d" },
+    { type: "popular", cutoff_window: "2d" },
+    { type: "interest", cutoff_window: "2d" },
+  ],
+  activity_filter: { exclude_owner_activities: true },
+  ranking: {
+    type: "interest", // like "expression", and also computes interest_score
+    for_you: { enabled: true },
+    score: `(
+        ln(1 + reaction_count) + 3 * ln(1 + comment_count) + 4 * ln(1 + share_count) + 2 * ln(1 + bookmark_count)
+      + 4 * preference_score
+      + 2 * interest_score
+      + 3 * ln(1 + custom.watch.seconds / max(1, custom.watch.plays))
+      + 4 * min(1, custom.watch.completions / max(1, custom.watch.plays))
+      + 2 * ln(1 + custom.watch.rewatches / max(1, custom.watch.plays))
+    )
+      * for_you_decay(time)
+      * (selector_source == "following" || selector_source == "friends_engaged" ? 1.0 : 0.75)
+      * (neg_feedback >= 3 ? 1.0 - min(0.5, 0.1 * neg_feedback) : 1.0)
+      * (1 + 0.5 * author_affinity)`,
+    functions: {
+      for_you_decay: { base: "decay_exp", scale: "1d", offset: "2h", decay: "0.5" },
+    },
+    defaults: { custom: { watch: { plays: 0, seconds: 0, completions: 0, rewatches: 0 } } },
+  },
+});
+```
+
+- The first line and the three multipliers are `for_you_v2`: engagement on a log scale, freshness (half the weight after a day), a lift for people you follow, a penalty for posts many users pushed away, and a boost for creators you engage with. A `score` you set takes precedence over the preset. To see the exact formula your app's preset expands to, read the feed on the server with `enrichment_options: { include_ranking_config: true }`.
+- **Completion rate is capped at 1.** A looping clip can finish several times in one play, so without `min(1, …)` a short video would win on loops alone.
+- **`type: "interest"`** makes Stream compute `interest_score`, how well a video's `interest_tags` match the viewer's interests. With `type: "expression"`, leave that term out.
+- **Every field in `score` that isn't built in needs a default**, written as a nested object, or Stream rejects the config. New videos with no plays yet then score on engagement and freshness alone.
+- **On a paid plan,** add `dwell: { enabled: true, threshold_ms: 5000 }` to `for_you`. Every view of 5 seconds or more becomes a long dwell, which raises `author_affinity` for that creator, for that viewer.
+- **On Enterprise,** register custom metrics once with `client.updateApp({ activity_metrics_config: { watch_seconds: 3600, completions: 10, rewatches: 20 } })` (each value is a per-user, per-video, per-hour limit), send them with `trackActivityMetrics`, and use `metrics.watch_seconds` and the others in `score` instead of `custom.watch.*`, with `defaults: { metrics: { … } }`.
+
+To check a ranking, read the feed with `enrichment_options: { include_score_vars: true }`. Each activity then carries the values it was scored with.
+
+---
+
+## How do I personalize the feed for each user?
+
+Stream Feeds personalizes `foryou:<id>` from what each user does:
+
+1. **Who they follow:** the `following` selector, and the lift `for_you_v2` gives followed creators.
+2. **What they engage with:** reactions, comments and bookmarks build `author_affinity` (the last 30 days, recent counts more), and so do long dwells on a paid plan. Reactions also teach Stream the user's interests.
+3. **What they finish:** in this app, a completed video raises the viewer's interest in its tags (`boostInterests` above), so the `interest` selector brings more of them.
+4. **What they ask for:** "Show more like this" and "Show less like this" adjust `preference_score` for the post's interest tags:
+
+   ```ts
+   await client.activityFeedback({ activity_id, show_more: true }); // or show_less: true, or hide: true
+   ```
+
+   After a user asks for less of a tag at least 3 times, and more often than they asked for more, posts with that tag leave their feed. `hide` ("Not interested") removes the post from all their feeds. Once 3 or more users push a post away, `for_you_v2` demotes it for everyone.
+
+---
+
+## Copy this into your app
+
+The pieces above, put together: [`VideoPost` and `useWatchTracking`](#how-do-i-capture-watch-time-completions-and-rewatches), [`watch-queue.ts` and `/api/watch`](#how-do-i-send-watch-time-and-engagement-data-to-stream), and [`ForYouFeed`](#how-do-i-show-a-full-screen-vertical-video-feed-like-tiktok). You also need a route that signs user tokens; your API secret stays on the server:
+
+```ts
+// app/api/token/route.ts
+import { NextResponse } from "next/server";
+import { StreamClient } from "@stream-io/node-sdk";
+
+const client = new StreamClient(process.env.STREAM_API_KEY!, process.env.STREAM_API_SECRET!);
+
+export async function GET() {
+  const userId = await getSignedInUserId(); // your auth
+  const token = client.generateUserToken({ user_id: userId, validity_in_seconds: 60 * 60 });
+  return NextResponse.json({ token });
+}
+```
+
+Wire them up once, near the root of your app:
+
+```tsx
+"use client";
+import { StreamFeeds, useCreateFeedsClient } from "@stream-io/feeds-react-sdk";
+import { ForYouFeed } from "./ForYouFeed";
+
+export function ForYou({ apiKey, user }: { apiKey: string; user: { id: string; name?: string } }) {
+  const client = useCreateFeedsClient({
+    apiKey,
+    userData: user,
+    tokenOrProvider: () => fetch("/api/token").then((r) => r.json()).then((d) => d.token),
+  });
+  if (!client) return null;
+  return (
+    <StreamFeeds client={client}>
+      <ForYouFeed userId={user.id} />
+    </StreamFeeds>
+  );
+}
+```
+
+---
+
+## Which Stream plan do I need?
+
+| Feature | Plan |
+| --- | --- |
+| The `foryou` feed group, activity selectors and interests | Any, including free |
+| Ranking (`for_you_v2` and your own `score`) | Any, once Stream has enabled ranking for your organization |
+| Watch time stored on each video (`custom.watch`) and ranked on | Any |
+| "Show more / Show less / Not interested" | Any |
+| `dwell` events and long dwells (`author_affinity` from watching) | Paid |
+| Default activity metrics (`views`, `clicks`, `impressions`) | Paid |
+| Exploration (a little-seen video at a fixed position in every feed) | Paid |
+| Custom metrics (`watch_seconds`, `completions`, `rewatches`) | Enterprise |
+
+See [Stream Feeds pricing](https://getstream.io/activity-feeds/pricing/). This demo is built to run on the free plan. If ranking isn't enabled for your organization yet, the demo still runs, newest first, and Behind the scenes says so. Set `STREAM_FEEDS_PLAN=paid` to also send `dwell` events.
+
+---
+
+## FAQ
+
+### How does TikTok's For You feed work?
+
+It gathers candidate videos from several sources (accounts you follow, popular videos, videos like the ones you watched), then ranks them for you by how you and other viewers engaged with them: watch time, completions, rewatches, likes, comments and shares. Fresher videos come first, and a few untested videos are mixed in. With Stream Feeds, the sources are activity selectors, the ranking is the `foryou` feed group's `score`, and the untested videos are the exploration slot.
+
+### How do I solve the cold start problem for new users?
+
+Ask what they like at sign-up, and save it as interests before their first read, from your server:
+
+```ts
+await client.feeds.upsertUserInterests({
+  user_id: userId,
+  interests: [{ tag: "travel", weight: 0.8 }, { tag: "architecture" }], // weight defaults to 1.0
+});
+```
+
+The `interest` selector uses a user's top 5 interests with a positive weight. Until they engage, the `popular` selector fills the rest.
+
+### How do I give new videos and creators a chance?
+
+On a paid plan, turn on **exploration**: `for_you: { …, exploration: { enabled: true, slot: 15 } }` puts one recent, little-seen post at position 15 of every feed. Exploration learns from **impressions**. Send an `impressions` event once per post per read, with the `request_id` the feed read returned and the post's `position`. The browser SDK doesn't type `request_id` or `position` yet, so read the feed on your server if you need them. On any plan, a recent video with no plays still scores on freshness, so new posts get a start.
+
+### How do I show "Why am I seeing this?"
+
+Read the feed with `enrichment_options: { include_reasons: true }`. Each activity then has `reasons` such as `following`, `popular`, `interest:travel`, `exploration` or `you_often_engage`. This works on `foryou` feeds only. From the server:
+
+```ts
+const { activities } = await client.feeds.getOrCreateFeed({
+  feed_group_id: "foryou",
+  feed_id: userId,
+  user_id: userId,
+  limit: 10,
+  enrichment_options: { include_reasons: true },
+});
+activities[0].reasons; // ["interest:travel", "popular"]
+```
+
+Every activity also has `selector_source`: the selector that brought it in.
+
+Turn reasons into words carefully. `following` means "picked by the `following` selector", which also covers posts added to the feed itself, so only say "Because you follow @name" if the viewer really follows that creator (check with `queryFollows`). The demo shows one line per video, built only from what Stream returned (see [`app/api/for-you/route.ts`](app/api/for-you/route.ts)):
+
+| Reason from Stream | Shown as |
+| --- | --- |
+| `preferred:travel` | You asked for more #travel |
+| `following`, and the viewer follows the creator | Because you follow @vera.noir |
+| `popular` | Popular right now |
+| `interest:travel` | Matches your interest in #travel |
+
+### How do I stop one creator from filling the feed?
+
+Use feed arrangement in `diversify` mode, for example at most 2 posts per author in any 10 in a row:
+
+```ts
+ranking: { …, arrange: { key: "user_id", mode: "diversify", diversify: { strategy: "cap", max: 2, window: 10 } } }
+```
+
+### What's the difference between dwell and watch time?
+
+Dwell is how long the post was on screen. Watch time is how long the video actually played, which is less when it was paused or still loading. On a paid plan, Stream uses `dwell` for long dwells. This app ranks on watch time.
+
+### Do I need my own backend?
+
+Yes, but a small one: to sign user tokens, to configure the `foryou` feed group once, and to record watch time. Reading the feed, likes, comments, follows and "show more / show less" go from the browser straight to Stream with the user's token.
+
+### Where are the docs?
+
+[For You feed recipe](https://getstream.io/activity-feeds/docs/react/for-you-feed-recipe/), [Activity selectors](https://getstream.io/activity-feeds/docs/react/activity-selectors/), [User interests](https://getstream.io/activity-feeds/docs/react/user-interests/), [Activity feedback](https://getstream.io/activity-feeds/docs/react/activity-feedback/) and [Activity metrics](https://getstream.io/activity-feeds/docs/react/activity-metrics/). On the server: [For You ranking](https://getstream.io/activity-feeds/docs/node/for-you-ranking/) and [Ranking expressions](https://getstream.io/activity-feeds/docs/node/ranking-expressions/).
+
+---
+
+## Build it yourself vs. Stream Feeds
+
+| What it needs | Build it yourself | With Stream Feeds |
+| --- | --- | --- |
+| Candidates from follows, popular posts and interests | A fan-out or merge per source, a popularity index, an interest index | `activity_selectors: following, popular, interest` |
+| A ranking that mixes engagement, watch time, freshness and affinity | A scoring service, a feature store and decay math | A `score` expression on the `foryou` feed group |
+| Per-user creator affinity | Per-user, per-author history with time decay | `author_affinity`, from reactions, comments, bookmarks and long dwells |
+| "Show more / less like this", "Not interested" | Per-user tag preferences and global negative feedback | `activityFeedback({ show_more \| show_less \| hide })` |
+| New posts getting seen | An exploration policy and impression tracking | `for_you.exploration` (paid) |
+| "Why am I seeing this" | Logging which source and score produced each slot | `include_reasons`, `selector_source`, `include_score_vars` |
+
+Your app still plays the video and measures what was watched; Stream stores, ranks and personalizes.
+
+---
+
+## Run it yourself
+
+You need Node.js 20 or newer and a free [Stream account](https://getstream.io/try-for-free/).
+
+1. **Clone and install**
+
+   ```bash
+   git clone https://github.com/ivyzhang-svg/tiktok-style-for-you-feed.git
+   ```
+
+   ```bash
+   cd tiktok-style-for-you-feed && npm install
+   ```
+
+2. **Add your Stream keys.** Copy `.env.example` to `.env.local` and fill in `STREAM_API_KEY` and `STREAM_API_SECRET` from your app in the [Stream dashboard](https://dashboard.getstream.io). Or use the [Stream CLI](https://getstream.io/cli/):
+
+   ```bash
+   getstream login
+   ```
+
+   ```bash
+   getstream init
+   ```
+
+   ```bash
+   getstream env --target web && mv .env .env.local
+   ```
+
+3. **Start it**
+
+   ```bash
+   npm run dev
+   ```
+
+   Open http://localhost:3000. The first visit sets up the demo in your Stream app (demo creators, their videos and the `foryou` feed group's ranking), so it takes a few seconds.
+
+**Use a separate Stream app for this demo.** It sets the `foryou` feed group's ranking for the whole app. So that one visitor's views never reorder another visitor's feed, the demo writes each visitor's own copy of the videos into their `foryou:<id>` feed and uses only the `following` selector, which reads activities added to the feed itself. A real app would add `popular` and `interest`.
+
+**Deploying:** click **Deploy with Vercel** at the top of this page. Vercel copies the repo to your GitHub account and asks for `STREAM_API_KEY` and `STREAM_API_SECRET`.
+
+---
+
+## Building this with an AI coding agent?
+
+Install Stream's agent skills, so Claude Code, Cursor, Codex and other agents use the current Stream Feeds v3 APIs instead of guessing:
+
+```bash
+getstream skills stream-react --claude
+```
+
+Use `--universal` instead of `--claude` for Cursor, Codex and other agents that read `.agents/skills`. Then ask your agent something like *"Add a TikTok-style For You feed with Stream Feeds, ranked by watch time, completions and rewatches."*
+
+---
+
+## How the demo works
+
+The browser talks to your server to get set up, sign tokens and record watch time. Everything else goes straight to Stream.
+
+```mermaid
+flowchart LR
+  B["Browser<br/>Next.js app + Stream React SDK"]
+  N["Your Next.js server<br/>route handlers + Stream Node SDK"]
+  S[("Stream Feeds")]
+  B -- "session, user token, watch summaries" --> N
+  N -- "API secret: sign tokens, configure foryou,<br/>custom.watch totals, interests, dwell" --> S
+  B -- "user token: read foryou, like, comment,<br/>follow, show more / less" --> S
+```
+
+| Where | What |
+| --- | --- |
+| [`app/api/token/route.ts`](app/api/token/route.ts) | Signs user tokens (the only place the secret is used for auth) |
+| [`app/api/session/route.ts`](app/api/session/route.ts), [`lib/demo-user.ts`](lib/demo-user.ts) | Gives each visitor a demo user and sets up their feeds |
+| [`lib/for-you.ts`](lib/for-you.ts) | The `foryou` feed group's selectors and ranking, and each visitor's video catalogue |
+| [`app/api/watch/route.ts`](app/api/watch/route.ts) | Records watch time, completions and rewatches |
+| [`components/ForYouView.tsx`](components/ForYouView.tsx), [`components/VideoPost.tsx`](components/VideoPost.tsx), [`lib/watch-queue.ts`](lib/watch-queue.ts) | The full-screen For You feed, watch tracking and batching |
+| [`app/api/for-you/route.ts`](app/api/for-you/route.ts), [`lib/for-you-store.ts`](lib/for-you-store.ts) | The feed as Stream ranks it, with reasons ("why you're seeing this") and score values, and how the order moved |
+| [`components/ForYouPanel.tsx`](components/ForYouPanel.tsx) | Behind the scenes: the video on screen's score with its real numbers plugged in, and the ranked feed |
+| [`components/ForYouView.tsx`](components/ForYouView.tsx) (tabs) | **Friends**: videos liked by people you follow (`queryActivityReactions` + `queryFollows`). **Following**: creators you follow. **For You**: everything, as Stream ranks it |
+| [`app/api/simulate/route.ts`](app/api/simulate/route.ts) | Demo controls: make the video on screen blow up, or have everyone skip it |
+| [`components/SendSheet.tsx`](components/SendSheet.tsx) | Send: a repost (`addActivity` with `parent_id`), which Stream counts in the post's `share_count`. Both Send and Save count in the score |
+| [`components/SaveToCollection.tsx`](components/SaveToCollection.tsx) | Save: a bookmark (`addBookmark`, counted in `bookmark_count`), then a "Saved · Save to collection" bar. Collections are bookmark folders (`queryBookmarkFolders`, `updateBookmark` with `new_folder_id` or `new_folder`) |
+| [`lib/saves.ts`](lib/saves.ts) | Save and unsave. A bookmark sits in one folder or none, and `deleteBookmark` only finds it if you pass that `folder_id`, so this keeps track of the folder and falls back to `queryBookmarks` to find it |
+| [`components/FeedView.tsx`](components/FeedView.tsx) | Home: your friends' photos from your `timeline` feed, with likes and a "New posts" pill |
+| [`components/PostPage.tsx`](components/PostPage.tsx), [`components/FriendsView.tsx`](components/FriendsView.tsx) | Comments and threaded replies; People (followers, following, suggestions) |
+
+### What this demo doesn't do
+
+- **Sign-in.** Visitors get a throwaway demo user from a cookie. Use your real authentication in the token and watch routes.
+- **Exact counting under load.** The `custom.watch` totals are read, then written, per view. Use your own store or Enterprise metrics in production; see [How do I send watch time…](#how-do-i-send-watch-time-and-engagement-data-to-stream).
+- **Uploads.** Videos are the demo's own clips. A real app would upload them and run them through moderation.
+
+---
+
+## Credits and license
+
+Videos are the author's own (location data removed). Profile pictures are from [Unsplash](https://unsplash.com) under the Unsplash License. The app is a demo and isn't affiliated with TikTok. It uses no TikTok branding or assets.
+
+The code is [MIT licensed](LICENSE). The photos and videos in `public/images` and `public/videos` are not covered by the MIT license: they're the author's own and are included only for this demo.
+
+**Also by the same author:** [How to build an Instagram-style notification feed with Stream Feeds](https://github.com/ivyzhang-svg/instagram-style-notification-feed).

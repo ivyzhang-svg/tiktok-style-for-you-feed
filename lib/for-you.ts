@@ -1,0 +1,229 @@
+// The For You feed, server side.
+//
+//  - `FOR_YOU_GROUP`: how Stream picks and ranks posts for every `foryou:<id>` feed.
+//  - `seedForYou`: a new visitor's own copy of the demo's video catalogue.
+//
+// Ranking uses only things that work on Stream's free plan: engagement counts,
+// the viewer's interests (`interest_score`), their "show more / less" feedback
+// (`preference_score`) and watch totals the server keeps on each video, in
+// `custom.watch` (see app/api/watch/route.ts).
+import "server-only";
+import { getStreamClient } from "./stream-server";
+import { CROWD_PREFIX, CROWD_SIZE } from "./crowd";
+import { castId } from "./demo-data";
+
+/** Watch totals kept on each video, in `custom.watch`. */
+export type WatchTotals = { plays: number; seconds: number; completions: number; rewatches: number };
+export const NO_WATCH: WatchTotals = { plays: 0, seconds: 0, completions: 0, rewatches: 0 };
+
+/** The `score` for the `foryou` group: Stream's `for_you_v2` formula, plus interests and watch time. */
+export const FOR_YOU_SCORE = `(
+    ln(1 + reaction_count) + 3 * ln(1 + comment_count) + 4 * ln(1 + share_count) + 2 * ln(1 + bookmark_count)
+  + 4 * preference_score
+  + 2 * interest_score
+  + 3 * ln(1 + custom.watch.seconds / max(1, custom.watch.plays))
+  + 4 * min(1, custom.watch.completions / max(1, custom.watch.plays))
+  + 2 * ln(1 + custom.watch.rewatches / max(1, custom.watch.plays))
+)
+  * for_you_decay(time)
+  * (neg_feedback >= 3 ? 1.0 - min(0.5, 0.1 * neg_feedback) : 1.0)
+  * (1 + 0.5 * author_affinity)`;
+
+/** Paid plans can also turn on long dwells (`STREAM_FEEDS_PLAN=paid`). */
+export const PAID_PLAN = process.env.STREAM_FEEDS_PLAN === "paid" || process.env.STREAM_FEEDS_PLAN === "enterprise";
+
+// The whole configuration is sent every time: `updateFeedGroup` resets
+// settings that are left out.
+const FOR_YOU_GROUP = {
+  id: "foryou",
+  // Each visitor's catalogue is written straight into their own `foryou:<id>`
+  // feed, and `following` reads "the feeds it follows, plus activities added
+  // to the feed itself". So one visitor's clicks never change another
+  // visitor's feed. A real app would also use `popular` and `interest`.
+  activity_selectors: [{ type: "following" as const, cutoff_window: "7d" }],
+  activity_filter: { exclude_owner_activities: true }, // no own posts in your For You
+  ranking: {
+    type: "interest" as const, // so `interest_score` is computed
+    for_you: { enabled: true, ...(PAID_PLAN ? { dwell: { enabled: true, threshold_ms: 5000 } } : {}) },
+    score: FOR_YOU_SCORE,
+    functions: { for_you_decay: { base: "decay_exp", scale: "1d", offset: "2h", decay: "0.5" } },
+    defaults: { custom: { watch: NO_WATCH } },
+  },
+};
+
+/**
+ * Whether Stream ranks the feed, and with what:
+ *   "custom"  the score above (watch time included)
+ *   "preset"  Stream's `for_you_v2` only, if Stream rejected the custom score
+ *   "off"     no ranking: feed ranking has to be enabled for your Stream
+ *             organization, and until it is, `updateFeedGroup` with a `ranking`
+ *             fails with "feed ranking is not enabled for this organization".
+ *             The demo then still works, newest first, and says so.
+ */
+export let rankingStatus: { on: boolean; mode: "custom" | "preset" | "off"; reason?: string } = { on: false, mode: "off", reason: "Not configured yet" };
+
+const errorMessage = (err: unknown) => (err as { apiError?: { message?: string } }).apiError?.message ?? String(err);
+
+async function configureGroup() {
+  const feeds = getStreamClient().feeds;
+  const base = { id: FOR_YOU_GROUP.id, activity_selectors: FOR_YOU_GROUP.activity_selectors, activity_filter: FOR_YOU_GROUP.activity_filter };
+  try {
+    await feeds.updateFeedGroup(FOR_YOU_GROUP);
+    rankingStatus = { on: true, mode: "custom" };
+    return;
+  } catch (err) {
+    if (/ranking is not enabled/i.test(errorMessage(err))) {
+      await feeds.updateFeedGroup(base); // same selectors, no ranking
+      rankingStatus = { on: false, mode: "off", reason: "Feed ranking isn't enabled for this Stream organization (Stream support can turn it on)." };
+      console.warn(`For You: ${rankingStatus.reason} The feed is shown newest first.`);
+      return;
+    }
+    // Ranking is on, but Stream didn't accept the score: fall back to its own preset.
+    const why = errorMessage(err);
+    await feeds.updateFeedGroup({ ...base, ranking: { type: "expression", for_you: { enabled: true, preset: "for_you_v2" } } });
+    rankingStatus = { on: true, mode: "preset", reason: `Stream rejected the watch-time score (${why}), so it ranks with for_you_v2 alone.` };
+    console.warn(`For You: ${rankingStatus.reason}`);
+  }
+}
+
+// Once per server instance. While ranking is off, try again every two minutes,
+// so the feed starts ranking as soon as Stream enables it, with no restart.
+let groupReady: Promise<unknown> | undefined;
+let checkedAt = 0;
+export function ensureForYouGroup() {
+  if (groupReady && !rankingStatus.on && Date.now() - checkedAt > 120_000) groupReady = undefined;
+  groupReady ??= (checkedAt = Date.now(), configureGroup()).catch((err) => {
+    groupReady = undefined; // retry on the next request
+    throw err;
+  });
+  return groupReady;
+}
+
+/** Which of these creators the visitor follows (their `timeline` follows `user:<id>`), for "Because you follow …". */
+export async function followedAuthors(userId: string, authorIds: string[]) {
+  if (authorIds.length === 0) return new Set<string>();
+  const { follows } = await getStreamClient().feeds.queryFollows({
+    filter: { source_feed: `timeline:${userId}`, target_feed: { $in: [...new Set(authorIds)].map((id) => `user:${id}`) } },
+    limit: 100,
+  });
+  return new Set(follows.filter((f) => f.status === "accepted").map((f) => f.target_feed.id));
+}
+
+/**
+ * The demo's videos, with interest tags and a made-up watch history so the
+ * first ranking isn't flat. Clips are 3 to 5 seconds long.
+ */
+export const VIDEOS: Array<{
+  slug: string;
+  author: string;
+  text: string;
+  tags: string[];
+  likes: number;
+  watch: WatchTotals;
+}> = [
+  { slug: "orange-gates", author: "vera.noir", text: "A thousand orange gates, one quiet minute.", tags: ["travel", "japan", "architecture"], likes: 9, watch: { plays: 40, seconds: 150, completions: 30, rewatches: 12 } },
+  { slug: "dunes", author: "theo.wanders", text: "Camel's-eye view, day two.", tags: ["travel", "desert"], likes: 7, watch: { plays: 30, seconds: 90, completions: 18, rewatches: 4 } },
+  { slug: "cabin-sunset", author: "elsie.north", text: "Sunset from the cabin window.", tags: ["sunset", "nature"], likes: 6, watch: { plays: 25, seconds: 95, completions: 14, rewatches: 3 } },
+  { slug: "dusk-water", author: "rafa.k", text: "Dusk on the water.", tags: ["sunset", "water"], likes: 5, watch: { plays: 35, seconds: 60, completions: 8, rewatches: 1 } },
+  { slug: "glass-curve", author: "dev.shoots", text: "Glass, curves, autumn light.", tags: ["architecture", "city"], likes: 4, watch: { plays: 30, seconds: 50, completions: 5, rewatches: 0 } },
+  { slug: "window-seat", author: "cruz.sunday", text: "Window seat, coast road.", tags: ["travel", "roadtrip"], likes: 3, watch: { plays: 40, seconds: 45, completions: 4, rewatches: 0 } },
+];
+
+/** Friends (people every visitor follows, see lib/demo-user.ts) who like some of the videos, for the Friends tab. */
+const FRIEND_LIKES: Record<string, string[]> = {
+  dunes: ["kai.disposable", "june.on.film"],
+  "cabin-sunset": ["hana.frames"],
+  "glass-curve": ["sol.reyes", "kai.disposable"],
+};
+
+/** The id of a visitor's copy of a video. Only these ids are accepted by /api/watch. */
+export const forYouId = (userId: string, slug: string) => `${userId}-fy-${slug}`;
+export const isForYouId = (userId: string, id: string) => id.startsWith(`${userId}-fy-`);
+
+/** A new visitor's For You catalogue, written into their own `foryou:<id>` feed. */
+export async function seedForYou(userId: string) {
+  const client = getStreamClient();
+  await Promise.all(
+    VIDEOS.map(async (v, i) => {
+      const id = forYouId(userId, v.slug);
+      await client.feeds.addActivity({
+        id,
+        skip_existing: true,
+        type: "post",
+        feeds: [`foryou:${userId}`],
+        user_id: castId(v.author),
+        text: v.text,
+        interest_tags: v.tags,
+        attachments: [{ type: "video", asset_url: `/videos/${v.slug}.mp4`, image_url: `/videos/${v.slug}.jpg`, custom: {} }],
+        custom: { watch: v.watch },
+      });
+      // Likes from friends, for the Friends tab.
+      for (const handle of FRIEND_LIKES[v.slug] ?? []) {
+        await client.feeds.addActivityReaction({ activity_id: id, type: "like", user_id: castId(handle) }).catch(() => {});
+      }
+      // Likes from the crowd, so reaction counts differ a little between videos.
+      for (let n = 0; n < v.likes; n++) {
+        const liker = `${CROWD_PREFIX}${String((i * 97 + n * 13) % CROWD_SIZE).padStart(4, "0")}`;
+        await client.feeds.addActivityReaction({ activity_id: id, type: "like", user_id: liker }).catch(() => {});
+      }
+    }),
+  );
+  // A light starting taste, as if asked at sign-up, so `interest_score` isn't all zero.
+  await client.feeds.upsertUserInterests({ user_id: userId, interests: [{ tag: "sunset", weight: 0.4 }] });
+}
+
+/** Adds one view (or many) to a video's `custom.watch` totals. */
+export async function addWatch(activityId: string, add: WatchTotals) {
+  const client = getStreamClient();
+  const { activity } = await client.feeds.getActivity({ id: activityId });
+  const w: WatchTotals = { ...NO_WATCH, ...activity.custom?.watch };
+  const next: WatchTotals = {
+    plays: w.plays + add.plays,
+    seconds: w.seconds + add.seconds,
+    completions: w.completions + add.completions,
+    rewatches: w.rewatches + add.rewatches,
+  };
+  // Server-side updates say which user they act as: here, the video's author.
+  await client.feeds.updateActivityPartial({ id: activityId, user_id: activity.user.id, set: { "custom.watch": next } });
+  return { activity, watch: next };
+}
+
+/** Nudges up the viewer's interest in a finished video's tags (Stream keeps them as `-1..1`). */
+export async function boostInterests(userId: string, tags: string[]) {
+  if (tags.length === 0) return;
+  const client = getStreamClient();
+  const { interests } = await client.feeds.getUserInterests({ user_id: userId });
+  const weight = (tag: string) => interests.find((i) => i.tag === tag)?.weight ?? 0;
+  await client.feeds.upsertUserInterests({
+    user_id: userId,
+    interests: tags.map((tag) => ({ tag, weight: Math.min(1, Math.round((weight(tag) + 0.15) * 100) / 100) })),
+  });
+}
+
+/**
+ * For each video, the friends who liked it: likes (from Stream) by demo cast
+ * members the visitor follows (from Stream). The crowd isn't counted as friends.
+ */
+export async function friendLikes(userId: string, activityIds: string[]) {
+  const feeds = getStreamClient().feeds;
+  const likes = await Promise.all(
+    activityIds.map(async (activity_id) => {
+      const { reactions } = await feeds.queryActivityReactions({ activity_id, limit: 50 });
+      return reactions.filter((r) => r.type === "like" && r.user.id.startsWith("cast-")).map((r) => ({ id: r.user.id, name: r.user.name ?? r.user.id }));
+    }),
+  );
+  const followed = await followedAuthors(userId, likes.flat().map((u) => u.id));
+  return new Map(activityIds.map((id, i) => [id, likes[i].filter((u) => followed.has(u.id)).map((u) => u.name)]));
+}
+
+/** The visitor's For You feed as Stream ranks it, with the values each post was scored with. */
+export async function readRanked(userId: string) {
+  const { activities } = await getStreamClient().feeds.getOrCreateFeed({
+    feed_group_id: "foryou",
+    feed_id: userId,
+    user_id: userId,
+    limit: 20,
+    enrichment_options: { include_score_vars: true, include_reasons: true },
+  });
+  return activities;
+}
