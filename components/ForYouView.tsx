@@ -309,7 +309,7 @@ export function ForYouView({ feed }: { feed: Feed }) {
       />
       <CollectionsSheet post={collectionFor} onClose={() => setCollectionFor(null)} />
       <FeedbackSheet post={menuFor} onClose={() => setMenuFor(null)} onPick={feedback} />
-      <PostPage feed={feed} activity={open} focusComposer onClose={() => setCommentsFor(null)} />
+      <PostPage feed={feed} activity={open} sheet onClose={() => setCommentsFor(null)} />
     </div>
   );
 }

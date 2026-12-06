@@ -642,7 +642,7 @@ Posting is one call from the client: `` client.addActivity({ feeds: [`user:${use
 
 ### Comments and threaded replies
 
-Comments open on their own page. `useActivityComments({ feed, activity })` loads them, and `client.addComment({ object_id, object_type: "activity", comment })` adds one. A reply is a comment with a `parent_id`, and `useActivityComments({ feed, parentComment })` loads a comment's replies, so threads open on demand. Comment likes are `client.addCommentReaction`. After you reply to a demo friend, they answer a moment later ([`components/PostPage.tsx`](components/PostPage.tsx)).
+In For You, comments open in a sheet over the video, which keeps playing. From Home, a photo opens on its own page with its comments. `useActivityComments({ feed, activity })` loads them, and `client.addComment({ object_id, object_type: "activity", comment })` adds one. A reply is a comment with a `parent_id`, and `useActivityComments({ feed, parentComment })` loads a comment's replies, so threads open on demand. Comment likes are `client.addCommentReaction`. After you reply to a demo friend, they answer a moment later ([`components/PostPage.tsx`](components/PostPage.tsx)).
 
 ### People
 
