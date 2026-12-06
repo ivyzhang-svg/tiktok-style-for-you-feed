@@ -2,11 +2,13 @@
 //
 // Each visitor gets their own Stream user (e.g. `demo-k3j9x2p1qa`), stored in
 // an httpOnly cookie. That way two people trying the live demo never see each
-// other's likes, follows or watch history.
+// other's likes, follows or watch history. The cookie also names the Stream
+// app (by its public API key), so pointing the demo at another app gives every
+// visitor a fresh demo there instead of a user that app has never seen.
 import "server-only";
 import { cookies } from "next/headers";
-import { getStreamClient } from "./stream-server";
-import { seedAudience } from "./crowd";
+import { getApiKey, getStreamClient } from "./stream-server";
+import { ensureCrowd, seedAudience } from "./crowd";
 import { seedFriendComments, seedHistory } from "./history";
 import { ensureForYouGroup, seedForYou } from "./for-you";
 import { DEMO_PERSONA, DEMO_POSTS, FAKE_USERS, FRIEND_HANDLES, FRIEND_POSTS, attachmentFor, castId } from "./demo-data";
@@ -20,11 +22,20 @@ function newDemoUserId() {
   return "demo-" + crypto.randomUUID().replace(/-/g, "").slice(0, 12);
 }
 
+/** The Stream app's public API key, or "" before the keys are set. */
+function appKey() {
+  try {
+    return getApiKey();
+  } catch {
+    return "";
+  }
+}
+
 /** Reads the visitor's demo user id from the cookie (or undefined). */
 export async function readDemoUserId(): Promise<string | undefined> {
-  const id = (await cookies()).get(DEMO_COOKIE)?.value;
-  // Only accept ids we could have issued ourselves.
-  return id && /^demo-[a-z0-9]{12}$/.test(id) ? id : undefined;
+  const [id, app] = (await cookies()).get(DEMO_COOKIE)?.value.split(".") ?? [];
+  // Only accept ids we could have issued ourselves, for this Stream app.
+  return id && /^demo-[a-z0-9]{12}$/.test(id) && app === appKey() ? id : undefined;
 }
 
 /** Returns the visitor's demo user id, issuing a new one if needed. */
@@ -37,7 +48,7 @@ export async function getOrIssueDemoUserId(): Promise<{ id: string; isNew: boole
 /** Creates a new demo user id and stores it in the visitor's cookie. */
 export async function issueNewDemoUserId(): Promise<string> {
   const id = newDemoUserId();
-  (await cookies()).set(DEMO_COOKIE, id, {
+  (await cookies()).set(DEMO_COOKIE, `${id}.${appKey()}`, {
     httpOnly: true,
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
@@ -73,6 +84,7 @@ export async function ensureDemoUser(userId: string, isNew: boolean): Promise<De
   await Promise.all([
     client.upsertUsers([{ id: user.id, name: user.name, image: user.image, custom: { display_name: user.displayName } }]),
     ensureCast(),
+    ensureCrowd(), // the seeded likes and views below come from the crowd
     ensureForYouGroup(),
   ]);
   if (!isNew) return user;
