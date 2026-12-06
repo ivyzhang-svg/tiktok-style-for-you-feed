@@ -764,11 +764,13 @@ flowchart LR
 - **Behind the scenes** sits beside the phone on a wide screen: the video on screen's score with its real numbers plugged in, and the feed as Stream ranked it ([`components/ForYouPanel.tsx`](components/ForYouPanel.tsx)).
 - **The order holds while you swipe.** Stream ranks the feed when it's read, so the refresh button at the top reads it again. A video that moved up gets a "Moved up #5 → #2" tag, with the reason when a Demo control caused it.
 - **Start over** calls [`/api/reset`](app/api/reset/route.ts), which deletes your demo feeds and user and gives you a fresh one.
+- **Old demos are deleted.** Once a day, Vercel Cron ([`vercel.json`](vercel.json)) calls [`/api/cleanup`](app/api/cleanup/route.ts), which deletes demo users older than 8 days with their feeds and everything they did in Stream ([`lib/cleanup.ts`](lib/cleanup.ts)). Set `CRON_SECRET` in your Vercel project: Vercel sends it with each run, and the route turns away any call without it.
 - **Safe to leave public.** The API secret is only read server-side, user tokens are signed on the server, `/api/simulate` and `/api/watch` are rate-limited per IP, and `/api/watch` clamps every number it's sent.
 
 | Where | What |
 | --- | --- |
 | [`app/api/token/route.ts`](app/api/token/route.ts) | Signs user tokens (the only place the secret is used for auth) |
+| [`app/api/cleanup/route.ts`](app/api/cleanup/route.ts), [`lib/cleanup.ts`](lib/cleanup.ts) | Deletes demo users older than 8 days, once a day |
 | [`app/api/session/route.ts`](app/api/session/route.ts), [`lib/demo-user.ts`](lib/demo-user.ts) | Gives each visitor a demo user and sets up their feeds |
 | [`lib/for-you.ts`](lib/for-you.ts) | The `foryou` feed group's selectors and ranking, and each visitor's video catalogue |
 | [`app/api/watch/route.ts`](app/api/watch/route.ts) | Records watch time, completions and rewatches |
