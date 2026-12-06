@@ -23,7 +23,7 @@ export function getStreamClient(): StreamClient {
   if (client) return client;
   const secret = process.env.STREAM_API_SECRET;
   if (!secret) throw new Error("Missing STREAM_API_SECRET (see .env.example)");
-  client = retrying(new StreamClient(getApiKey(), secret, { timeout: 10_000 }));
+  client = retrying(new StreamClient(getApiKey(), secret, { timeout: 30_000 }));
   return client;
 }
 
