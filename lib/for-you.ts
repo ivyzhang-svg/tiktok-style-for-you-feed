@@ -200,10 +200,15 @@ export async function seedForYou(userId: string) {
         const liker = `${CROWD_PREFIX}${String((i * 97 + n * 13) % CROWD_SIZE).padStart(4, "0")}`;
         await client.feeds.addActivityReaction({ activity_id: id, type: "like", user_id: liker }).catch(() => {});
       }
-      // Comments from the cast, with the creator replying to some.
+      // Comments from the cast, with the creator replying to some. Like the
+      // likes, they're set dressing: if Stream is busy, the video goes without.
       for (const c of VIDEO_COMMENTS[v.slug] ?? []) {
-        const { comment } = await client.feeds.addComment({ object_id: id, object_type: "activity", comment: c.text, user_id: castId(c.by) });
-        if (c.reply) await client.feeds.addComment({ parent_id: comment.id, comment: c.reply, user_id: castId(v.author) });
+        const added = await client.feeds
+          .addComment({ object_id: id, object_type: "activity", comment: c.text, user_id: castId(c.by) })
+          .catch(() => undefined);
+        if (added && c.reply) {
+          await client.feeds.addComment({ parent_id: added.comment.id, comment: c.reply, user_id: castId(v.author) }).catch(() => {});
+        }
       }
     }),
   );
