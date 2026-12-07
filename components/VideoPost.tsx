@@ -258,7 +258,7 @@ export function VideoPost({
         if (!pressed.current) fire();
       }}
       aria-label={paused ? "Play video (double-tap to like)" : "Pause video (double-tap to like)"}
-      className="absolute inset-0 block h-full w-full touch-manipulation bg-black"
+      className="absolute inset-0 block h-full w-full touch-manipulation select-none bg-black [-webkit-touch-callout:none]"
     >
       <video
         ref={ref}
