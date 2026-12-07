@@ -15,6 +15,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { type ActivityResponse, useClientConnectedUser, useFeedsClient } from "@stream-io/feeds-react-sdk";
 import { RiChat1Line, RiCloseLine, RiRepeat2Line } from "@remixicon/react";
 import { toast } from "./Toast";
+import { useEscape } from "@/lib/use-escape";
 
 /** Posts the visitor shared in this visit, so the button can say so. */
 const sharedThisVisit = new Set<string>();
@@ -23,6 +24,7 @@ export function SendSheet({ post, onClose }: { post: ActivityResponse | null; on
   const client = useFeedsClient();
   const me = useClientConnectedUser();
   const [busy, setBusy] = useState(false);
+  useEscape(!!post, onClose);
 
   async function share(target: ActivityResponse) {
     if (!client || !me) return;

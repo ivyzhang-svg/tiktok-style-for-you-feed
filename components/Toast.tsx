@@ -12,6 +12,7 @@ let nextId = 1;
 export function toast(text: string, action?: Toast["action"]) {
   const t = { id: nextId++, text, action };
   listeners.forEach((l) => l(t));
+  window.dispatchEvent(new Event("overlay")); // the Demo button's hint steps aside
 }
 
 export function Toaster() {

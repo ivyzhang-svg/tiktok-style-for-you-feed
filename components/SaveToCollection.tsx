@@ -14,6 +14,7 @@ import { type ActivityResponse, useFeedsClient } from "@stream-io/feeds-react-sd
 import { RiAddLine, RiCloseLine, RiFolderLine } from "@remixicon/react";
 import { toast } from "./Toast";
 import { folderNow, savedIn } from "@/lib/saves";
+import { useEscape } from "@/lib/use-escape";
 
 const portal = (node: React.ReactNode) =>
   typeof document === "undefined" ? null : createPortal(node, document.getElementById("app-frame") ?? document.body);
@@ -27,6 +28,7 @@ export function SavedBar({ post, onCollection, onDone }: { post: ActivityRespons
   });
   useEffect(() => {
     if (!post) return;
+    window.dispatchEvent(new Event("overlay")); // the Demo button's hint steps aside
     const t = setTimeout(() => done.current(), 5000);
     return () => clearTimeout(t);
   }, [post]);
@@ -65,6 +67,7 @@ export function CollectionsSheet({ post, onClose }: { post: ActivityResponse | n
   const [folders, setFolders] = useState<Folder[] | null>(null);
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
+  useEscape(!!post, onClose);
 
   useEffect(() => {
     if (!post || !client) return;

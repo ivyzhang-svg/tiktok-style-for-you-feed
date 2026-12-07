@@ -36,6 +36,7 @@ import {
 import { startWatchQueue } from "@/lib/watch-queue";
 import { loadForYou, useForYouData } from "@/lib/for-you-store";
 import { Avatar } from "./Avatar";
+import { useEscape } from "@/lib/use-escape";
 import { PostPage } from "./PostPage";
 import { VideoPost } from "./VideoPost";
 import { SendSheet } from "./SendSheet";
@@ -131,6 +132,15 @@ export function ForYouView({ feed }: { feed: Feed }) {
     const onRefresh = () => refreshRef.current();
     window.addEventListener("foryou:refresh", onRefresh);
     return () => window.removeEventListener("foryou:refresh", onRefresh);
+  }, []);
+  // "See it" in the Demo controls: show the For You tab from the top.
+  useEffect(() => {
+    const onShow = () => {
+      setTab("foryou");
+      scroller.current?.scrollTo({ top: 0 });
+    };
+    window.addEventListener("foryou:show", onShow);
+    return () => window.removeEventListener("foryou:show", onShow);
   }, []);
 
   // Desktop: one video per mouse-wheel flick or arrow key. (Touch swipes and
@@ -454,6 +464,7 @@ function FeedbackSheet({
   onClose: () => void;
   onPick: (post: ActivityResponse, kind: "show_more" | "show_less" | "hide") => void;
 }) {
+  useEscape(!!post, onClose);
   // Portaled into the phone frame, above the floating tab bar (like PostPage).
   if (typeof document === "undefined") return null;
   return createPortal(
