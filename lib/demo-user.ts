@@ -4,7 +4,10 @@
 // an httpOnly cookie. That way two people trying the live demo never see each
 // other's likes, follows or watch history. The cookie also names the Stream
 // app (by its public API key), so pointing the demo at another app gives every
-// visitor a fresh demo there instead of a user that app has never seen.
+// visitor a fresh demo there instead of a user that app has never seen. And it
+// names the version of the demo's setup: when a new version seeds something
+// older demos don't have (v2: the Inbox's notification history), visitors with
+// an older demo get a fresh one instead of an empty tab.
 import "server-only";
 import { cookies } from "next/headers";
 import { getApiKey, getStreamClient } from "./stream-server";
@@ -14,6 +17,8 @@ import { ensureForYouGroup, seedForYou } from "./for-you";
 import { DEMO_PERSONA, DEMO_POSTS, FAKE_USERS, FRIEND_HANDLES, FRIEND_POSTS, attachmentFor, castId } from "./demo-data";
 
 export const DEMO_COOKIE = "demo_user_id";
+/** Bump when a new demo needs data that older demos weren't set up with. */
+const SETUP_VERSION = "v2";
 const COOKIE_MAX_AGE = 60 * 60 * 24 * 7; // one week
 
 export type DemoUser = { id: string; name: string; displayName: string; image: string };
@@ -33,9 +38,9 @@ function appKey() {
 
 /** Reads the visitor's demo user id from the cookie (or undefined). */
 export async function readDemoUserId(): Promise<string | undefined> {
-  const [id, app] = (await cookies()).get(DEMO_COOKIE)?.value.split(".") ?? [];
-  // Only accept ids we could have issued ourselves, for this Stream app.
-  return id && /^demo-[a-z0-9]{12}$/.test(id) && app === appKey() ? id : undefined;
+  const [id, app, version] = (await cookies()).get(DEMO_COOKIE)?.value.split(".") ?? [];
+  // Only accept ids we could have issued ourselves, for this Stream app and setup.
+  return id && /^demo-[a-z0-9]{12}$/.test(id) && app === appKey() && version === SETUP_VERSION ? id : undefined;
 }
 
 /** Returns the visitor's demo user id, issuing a new one if needed. */
@@ -48,7 +53,7 @@ export async function getOrIssueDemoUserId(): Promise<{ id: string; isNew: boole
 /** Creates a new demo user id and stores it in the visitor's cookie. */
 export async function issueNewDemoUserId(): Promise<string> {
   const id = newDemoUserId();
-  (await cookies()).set(DEMO_COOKIE, `${id}.${appKey()}`, {
+  (await cookies()).set(DEMO_COOKIE, `${id}.${appKey()}.${SETUP_VERSION}`, {
     httpOnly: true,
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
