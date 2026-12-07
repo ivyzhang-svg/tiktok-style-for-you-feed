@@ -13,7 +13,7 @@ import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { StreamFeeds, useCreateFeedsClient } from "@stream-io/feeds-react-sdk";
 import { ForYouView } from "./ForYouView";
-import { ActivityView } from "./ActivityView";
+import { InboxView } from "./InboxView";
 import { FriendsView } from "./FriendsView";
 import { ProfileView } from "./ProfileView";
 import { Toaster, toast } from "./Toast";
@@ -152,7 +152,7 @@ function ConnectedDemo({ session }: { session: Session }) {
             {view === "feed" && <FeedView feed={feeds.timeline} onPosted={() => (setView("you"), toast("Posted to your profile"))} />}
             {view === "foryou" && <ForYouView feed={feeds.forYou} />}
             {view === "friends" && <FriendsView posts={feeds.posts} timeline={feeds.timeline} cast={session.cast} />}
-            {view === "inbox" && <ActivityView feed={feeds.notifications} posts={feeds.posts} />}
+            {view === "inbox" && <InboxView feed={feeds.notifications} posts={feeds.posts} />}
             {view === "you" && <ProfileView posts={feeds.posts} timeline={feeds.timeline} user={session.user} />}
           </motion.div>
         </AnimatePresence>
