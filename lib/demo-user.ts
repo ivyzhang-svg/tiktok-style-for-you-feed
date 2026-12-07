@@ -76,6 +76,7 @@ function ensureCast() {
  *  - `user:<id>`          their own posts (what demo friends like and comment on)
  *  - `timeline:<id>`      the home feed: it follows a dozen friends' `user` feeds
  *  - `foryou:<id>`        the ranked For You video feed (see lib/for-you.ts)
+ *  - `notification:<id>`  Stream's built-in, aggregated notification feed (the Inbox)
  */
 export async function ensureDemoUser(userId: string, isNew: boolean): Promise<DemoUser> {
   const client = getStreamClient();
@@ -93,7 +94,7 @@ export async function ensureDemoUser(userId: string, isNew: boolean): Promise<De
   // cached, so reading an empty feed and then writing to it would make the
   // first page load show nothing.
   await client.feeds.createFeedsBatch({
-    feeds: ["user", "timeline", "foryou"].map((group) => ({
+    feeds: ["user", "timeline", "foryou", "notification"].map((group) => ({
       feed_group_id: group,
       feed_id: userId,
       created_by_id: userId,
@@ -116,7 +117,7 @@ export async function ensureDemoUser(userId: string, isNew: boolean): Promise<De
           attachments: [attachmentFor(post)],
         });
       }
-      // Then a past for them: likes and comments.
+      // Then a past for them: likes, comments, follows and read notifications.
       await seedHistory(
         userId,
         DEMO_POSTS.map((_, i) => `${userId}-post-${i}`),

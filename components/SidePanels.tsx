@@ -7,12 +7,12 @@
 // They're plain text on the page, with no cards or glass, so the phone stays
 // the brightest thing on screen. Narrower screens keep the in-app buttons.
 import { createPortal } from "react-dom";
-import { type Feed, useFeedActivities } from "@stream-io/feeds-react-sdk";
+import { type Feed, useFeedActivities, useNotificationStatus } from "@stream-io/feeds-react-sdk";
 import { useDemo } from "./DemoContext";
 import { DemoActionList, useDemoActions } from "./TryItSheet";
 import { ForYouPanel } from "./ForYouPanel";
 
-export function SidePanels({ feeds }: { feeds: { posts: Feed; timeline: Feed; forYou: Feed } }) {
+export function SidePanels({ feeds }: { feeds: { posts: Feed; timeline: Feed; forYou: Feed; notifications: Feed } }) {
   const { wide } = useDemo();
   // `wide` is only true after the first client render, when the stage exists.
   const left = wide ? document.getElementById("stage-left") : null;
@@ -45,16 +45,17 @@ function DemoPanel() {
     <section aria-label="Demo controls">
       {/* Beside the phone, it's plainly not part of the app, so no tag. */}
       <PanelTitle title="Demo controls">
-        Act on the video playing in the phone through Stream, then watch your For You feed re-rank.
+        Act on the video playing in the phone and watch For You re-rank, or have friends like, follow and comment for the Inbox.
       </PanelTitle>
       <DemoActionList demo={demo} onSee={(v) => v !== view && setView(v)} />
     </section>
   );
 }
 
-function BehindPanel({ feeds }: { feeds: { posts: Feed; timeline: Feed; forYou: Feed } }) {
+function BehindPanel({ feeds }: { feeds: { posts: Feed; timeline: Feed; forYou: Feed; notifications: Feed } }) {
   const { view } = useDemo();
   const { activities = [] } = useFeedActivities(feeds.timeline) ?? {};
+  const { unread = 0, unseen = 0 } = useNotificationStatus(feeds.notifications) ?? {};
 
   return (
     <section aria-label="Behind the scenes" className="px-3">
@@ -84,6 +85,19 @@ function BehindPanel({ feeds }: { feeds: { posts: Feed; timeline: Feed; forYou: 
           items={[["Follow", "timeline:you → user:them"]]}
           code={`client.queryFollows({\n  filter: { source_feed: "timeline:<you>" },\n})`}
           note="Following someone is a follow from your timeline feed to their user feed. It fills Home, and For You's Following and Friends tabs read it."
+        />
+      )}
+
+      {view === "inbox" && (
+        <Facts
+          feed={feeds.notifications.feed}
+          items={[
+            ["Unread", String(unread)],
+            ["Unseen", String(unseen)],
+            ["Grouped by", "Post, kind of notification and day"],
+          ]}
+          code={`client.addActivityReaction({\n  activity_id, type: "like",\n  create_notification_activity: true,\n})`}
+          note="Stream adds a notification to the owner's notification feed and groups it there. Opening the Inbox marks everything seen; tapping one marks it read. Try “Get 5 likes”."
         />
       )}
 

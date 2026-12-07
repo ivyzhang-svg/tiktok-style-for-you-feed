@@ -50,7 +50,7 @@ Open http://localhost:3000. More detail, the Stream CLI route and troubleshootin
   - [Use cases](#use-cases)
   - [Which Stream plan do I need?](#which-stream-plan-do-i-need)
   - [FAQ](#faq): cold start, "why am I seeing this", one creator filling the feed and more
-  - [The rest of the app](#the-rest-of-the-app): the video player, Friends and Following, sending, saves and collections, home timeline, comments and threads, people, profile
+  - [The rest of the app](#the-rest-of-the-app): the video player, Friends and Following, sending, saves and collections, home timeline, comments and threads, the inbox, people, profile
   - [Build it yourself vs. Stream Feeds](#build-it-yourself-vs-stream-feeds)
 - **This repo**
   - [Run it yourself](#run-it-yourself) and [Troubleshooting](#troubleshooting)
@@ -644,6 +644,16 @@ Posting is one call from the client: `` client.addActivity({ feeds: [`user:${use
 
 In For You, comments open in a sheet over the video, which keeps playing. From Home, a photo opens on its own page with its comments. `useActivityComments({ feed, activity })` loads them, and `client.addComment({ object_id, object_type: "activity", comment })` adds one. A reply is a comment with a `parent_id`, and `useActivityComments({ feed, parentComment })` loads a comment's replies, so threads open on demand. Comment likes are `client.addCommentReaction`. After you reply to a demo friend, they answer a moment later ([`components/PostPage.tsx`](components/PostPage.tsx)).
 
+### Inbox: likes, comments, replies and follows
+
+The Inbox is Stream's built-in `notification` feed. Nothing writes notifications by hand: a like, comment or follow made with `create_notification_activity: true` makes Stream add one to the owner's notification feed and group it there ("june.on.film and 4 others liked your video"). `useAggregatedActivities(feed)` reads the groups, and `useNotificationStatus(feed)` gives the unread and unseen counts, which put the red dot on the bell and stay in sync over WebSocket. Opening the Inbox marks everything seen and tapping a notification marks it read, both with `feed.markActivity(...)`. You can reply to a comment right from its card, and turn kinds of notification off in the menu: the server then leaves out `create_notification_activity` for them ([`components/ActivityView.tsx`](components/ActivityView.tsx), [`components/ActivityCards.tsx`](components/ActivityCards.tsx), [`lib/notify-prefs.ts`](lib/notify-prefs.ts)).
+
+```ts
+await client.addActivityReaction({ activity_id, type: "like", create_notification_activity: true });
+```
+
+The [notification feed repo](https://github.com/ivyzhang-svg/instagram-style-notification-feed) goes deeper: how the grouping works, unread versus unseen, and notification settings.
+
 ### People
 
 The People tab lists your new followers with a Follow back button, the people you follow as a grid of their latest posts, and a few suggestions. Followers come from `client.queryFollows({ filter: { target_feed: "user:<you>", … } })`, merged with `useFollowers(feed)`, which is watched, so a new follower appears live ([`components/FriendsView.tsx`](components/FriendsView.tsx)). Following someone is a follow from your `timeline` feed to their `user` feed, which is also what puts their posts on Home ([`components/FollowButton.tsx`](components/FollowButton.tsx)):
@@ -760,7 +770,7 @@ flowchart LR
 ```
 
 - **No sign-up.** Each visitor gets their own demo user, kept in an `httpOnly` cookie ([`lib/demo-user.ts`](lib/demo-user.ts)), with their own copy of the videos, so one visitor's views never reorder another's feed. The demo opens on the For You tab.
-- **Demo controls** call [`/api/simulate`](app/api/simulate/route.ts). **Make this video blow up** has 30 viewers watch the video on screen twice and 10 like it; **Everyone skips this one** has 30 viewers swipe away after a second. They're written into `custom.watch` the same way `/api/watch` writes real views, and the result says where Stream moved the video. **A friend posts** adds a photo to Home. On a wide screen the controls sit beside the phone; on a phone they're the **Demo** button ([`components/SidePanels.tsx`](components/SidePanels.tsx), [`components/TryItSheet.tsx`](components/TryItSheet.tsx)).
+- **Demo controls** call [`/api/simulate`](app/api/simulate/route.ts). **Make this video blow up** has 30 viewers watch the video on screen twice and 10 like it; **Everyone skips this one** has 30 viewers swipe away after a second. They're written into `custom.watch` the same way `/api/watch` writes real views, and the result says where Stream moved the video. **Get 5 likes**, **Get a new follower** and **Get a comment** have demo friends act on your posts, and the notifications arrive in the Inbox. **A friend posts** adds a photo to Home. On a wide screen the controls sit beside the phone; on a phone they're the **Demo** button ([`components/SidePanels.tsx`](components/SidePanels.tsx), [`components/TryItSheet.tsx`](components/TryItSheet.tsx)).
 - **Behind the scenes** sits beside the phone on a wide screen: the video on screen's score with its real numbers plugged in, and the feed as Stream ranked it ([`components/ForYouPanel.tsx`](components/ForYouPanel.tsx)).
 - **The order holds while you swipe.** Stream ranks the feed when it's read, so the refresh button at the top reads it again. A video that moved up gets a "Moved up #5 → #2" tag, with the reason when a Demo control caused it.
 - **Start over** calls [`/api/reset`](app/api/reset/route.ts), which deletes your demo feeds and user and gives you a fresh one.
@@ -778,7 +788,8 @@ flowchart LR
 | [`app/api/for-you/route.ts`](app/api/for-you/route.ts), [`lib/for-you-store.ts`](lib/for-you-store.ts) | The feed as Stream ranks it, with reasons ("why you're seeing this") and score values, and how the order moved |
 | [`components/ForYouPanel.tsx`](components/ForYouPanel.tsx) | Behind the scenes: the video on screen's score with its real numbers plugged in, and the ranked feed |
 | [`components/ForYouView.tsx`](components/ForYouView.tsx) (tabs) | **Friends**: videos liked by people you follow (`queryActivityReactions` + `queryFollows`). **Following**: creators you follow. **For You**: everything, as Stream ranks it |
-| [`app/api/simulate/route.ts`](app/api/simulate/route.ts) | Demo controls: make the video on screen blow up, or have everyone skip it |
+| [`app/api/simulate/route.ts`](app/api/simulate/route.ts) | Demo controls: make the video on screen blow up, or have everyone skip it; likes, a follow or a comment for your Inbox |
+| [`components/ActivityView.tsx`](components/ActivityView.tsx), [`components/ActivityCards.tsx`](components/ActivityCards.tsx) | The Inbox: your `notification` feed, grouped by Stream, with unread and seen state |
 | [`components/SendSheet.tsx`](components/SendSheet.tsx) | Send: a repost (`addActivity` with `parent_id`), which Stream counts in the post's `share_count`. Both Send and Save count in the score |
 | [`components/SaveToCollection.tsx`](components/SaveToCollection.tsx) | Save: a bookmark (`addBookmark`, counted in `bookmark_count`), then a "Saved · Save to collection" bar. Collections are bookmark folders (`queryBookmarkFolders`, `updateBookmark` with `new_folder_id` or `new_folder`) |
 | [`lib/saves.ts`](lib/saves.ts) | Save and unsave. A bookmark sits in one folder or none, and `deleteBookmark` only finds it if you pass that `folder_id`, so this keeps track of the folder and falls back to `queryBookmarks` to find it |

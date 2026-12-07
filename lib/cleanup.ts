@@ -16,7 +16,7 @@ import { waitForTask } from "./crowd";
 /** A day longer than the cookie (7 days), so nobody loses a demo mid-visit. */
 const KEEP_MS = 8 * 24 * 60 * 60 * 1000;
 const BATCH = 25;
-const FEED_GROUPS = ["user", "timeline", "foryou"];
+const FEED_GROUPS = ["user", "timeline", "foryou", "notification"];
 const DEMO_ID = /^demo-[a-z0-9]{12}$/;
 
 /** The demo users old enough to delete (up to one batch). */

@@ -11,17 +11,22 @@ import { startOver } from "@/lib/start-over";
 import { ThemeSwitch } from "./ThemeSwitch";
 import { REPO_URL } from "@/lib/links";
 import { useCurrentVideo, type Current } from "@/lib/for-you-store";
-import { RiArrowRightUpLine, RiArrowDownLine, RiArrowUpLine, RiGithubFill, RiImageLine, RiArrowRightLine, RiFlaskLine, RiRestartLine } from "@remixicon/react";
+import { RiArrowRightUpLine, RiArrowDownLine, RiArrowUpLine, RiChat3Line, RiGithubFill, RiHeart3Line, RiImageLine, RiArrowRightLine, RiFlaskLine, RiRestartLine, RiUserAddLine } from "@remixicon/react";
 
-// "binge" and "skip" act on the video on screen, so cause and effect are in one place.
+// "binge" and "skip" act on the video on screen, so cause and effect are in one
+// place. "likes", "follow" and "comment" are demo friends acting on your photos:
+// Stream creates the notifications, and they arrive in the Inbox over WebSocket.
 const ACTIONS = [
   { action: "binge", label: "Make this video blow up", hint: "30 viewers watch it twice, 10 like it", Icon: RiArrowUpLine, onVideo: true },
   { action: "skip", label: "Everyone skips this one", hint: "30 viewers swipe away after a second", Icon: RiArrowDownLine, onVideo: true },
+  { action: "likes", label: "Get 5 likes", hint: "They group into one notification", Icon: RiHeart3Line, onVideo: false },
+  { action: "follow", label: "Get a new follower", hint: "Shows up in your Inbox", Icon: RiUserAddLine, onVideo: false },
+  { action: "comment", label: "Get a comment", hint: "Reply right from the Inbox", Icon: RiChat3Line, onVideo: false },
   { action: "post", label: "A friend posts", hint: "Arrives in Home while you scroll", Icon: RiImageLine, onVideo: false },
 ] as const;
 
 /** Where each action's result shows up. */
-export type DemoView = "foryou" | "feed";
+export type DemoView = "foryou" | "feed" | "inbox";
 
 const HINT_KEY = "still:try-it-hint-dismissed";
 
@@ -281,7 +286,7 @@ export function TryItButton({ current, onSee }: { current?: DemoView | string; o
                 <span className="rounded-full bg-ink/[0.06] px-2 py-0.5 text-[11px] font-medium text-muted">Not part of the app</span>
               </p>
               <p className="mt-1 text-[13px] leading-[18px] text-ink/65">
-                Act on the video on screen through Stream, then see your For You feed re-rank.
+                Act on the video on screen and see For You re-rank, or have friends like, follow and comment for your Inbox.
               </p>
             </div>
 

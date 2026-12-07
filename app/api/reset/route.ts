@@ -29,7 +29,7 @@ export async function POST(request: Request) {
     const client = getStreamClient();
     try {
       const tasks = await Promise.all(
-        ["user", "timeline", "foryou"].map((group) =>
+        ["user", "timeline", "foryou", "notification"].map((group) =>
           client.feeds.deleteFeed({ feed_group_id: group, feed_id: userId, hard_delete: true }),
         ),
       );

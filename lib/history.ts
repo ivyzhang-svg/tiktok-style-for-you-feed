@@ -1,14 +1,17 @@
 import "server-only";
 
-// A lived-in past for a new demo profile: likes and comments on its posts,
-// so engagement counts (which the For You ranking reads) aren't all zero.
+// A lived-in past for a new demo profile: likes and comments on older photos,
+// a few follows, and the notifications they produce, already read. The Inbox
+// tab then has an "Earlier" section to scroll, while anything the visitor does
+// with the Demo button lands on top as "New".
 //
-// - Demo friends (the cast) like and comment.
-// - The crowd (see crowd.ts) adds likes, so like counts look real.
+// - Demo friends (the cast) like, comment and follow *with* notifications.
+// - The crowd (see crowd.ts) adds quiet likes, so like counts look real.
+// - The newest photo is left alone so "Demo → Get 5 likes" has room to work.
 //
 // All of it is set dressing. When Stream says "too many requests" for longer
-// than the retry waits (lib/stream-server.ts), that like or comment is skipped
-// instead of failing the visitor's whole setup.
+// than the retry waits (lib/stream-server.ts), that like, comment or follow is
+// skipped instead of failing the visitor's whole setup.
 import { getStreamClient } from "./stream-server";
 import { CROWD_PREFIX, CROWD_SIZE } from "./crowd";
 import { FAKE_COMMENTS, FAKE_USERS, THREADS, pickRandom, shuffle } from "./demo-data";
@@ -68,11 +71,15 @@ export async function seedFriendComments(posts: { id: string; author: string }[]
 
 export async function seedHistory(userId: string, postIds: string[]) {
   const client = getStreamClient();
-  const older = postIds;
+  const older = postIds.slice(1); // the newest photo is left for the Demo button
+  const cast = shuffle(FAKE_USERS);
+  // Keep some of the cast back, so "Get a new follower" still has people to use.
+  const pastFollowers = cast.slice(0, 4);
 
-  // Likes and comments, run in a few lanes at once; each post stays in one
-  // lane, because likes on the same post sent at the same instant can leave
-  // its count short.
+  // Everything that notifies you, in a shuffled order so likes, comments and
+  // follows interleave in the Inbox. It runs in a few lanes at once;
+  // each post stays in one lane, because likes on the same post sent at the
+  // same instant can leave its count short.
   type Event = { post?: string; run: () => Promise<unknown> };
   const events: Event[] = [];
   for (const post of older) {
@@ -80,7 +87,7 @@ export async function seedHistory(userId: string, postIds: string[]) {
       events.push({
         post,
         run: () =>
-          client.feeds.addActivityReaction({ activity_id: post, type: "like", user_id: u.id }).catch(() => {}),
+          client.feeds.addActivityReaction({ activity_id: post, type: "like", user_id: u.id, create_notification_activity: true }).catch(() => {}),
       });
     }
   }
@@ -92,7 +99,7 @@ export async function seedHistory(userId: string, postIds: string[]) {
         post,
         run: async () => {
           const added = await client.feeds
-            .addComment({ object_id: post, object_type: "activity", comment: lines[n], user_id: u.id })
+            .addComment({ object_id: post, object_type: "activity", comment: lines[n], user_id: u.id, create_notification_activity: true })
             .catch(() => undefined);
           if (!added) return;
           const { comment } = added;
@@ -103,6 +110,18 @@ export async function seedHistory(userId: string, postIds: string[]) {
       });
     });
   }
+  for (const u of pastFollowers) {
+    events.push({
+      run: () =>
+        client.feeds.follow({
+          source: `timeline:${u.id}`,
+          target: `user:${userId}`,
+          activity_copy_limit: 0,
+          create_notification_activity: true,
+        }).catch(() => {}),
+    });
+  }
+
   const LANES = 8;
   const lanes: Event[][] = Array.from({ length: LANES }, () => []);
   shuffle(events).forEach((e, i) => {
@@ -114,10 +133,21 @@ export async function seedHistory(userId: string, postIds: string[]) {
     ...lanes.map(async (lane) => {
       for (const e of lane) await e.run();
     }),
-    // Likes from the crowd, so like counts look real.
+    // Quiet likes from the crowd (no notifications), so like counts look real.
     ...postIds.map(async (post) => {
       const likers = shuffle(Array.from({ length: CROWD_SIZE }, (_, i) => i)).slice(0, rand(3, 9));
       for (const i of likers) await client.feeds.addActivityReaction({ activity_id: post, type: "like", user_id: crowdId(i) }).catch(() => {});
     }),
   ]);
+
+  // Notifications are created in the background a moment after each action.
+  // Give them time to land, then mark the whole history as read and seen.
+  await new Promise((resolve) => setTimeout(resolve, 1500));
+  await client.feeds.markActivity({
+    feed_group_id: "notification",
+    feed_id: userId,
+    user_id: userId,
+    mark_all_read: true,
+    mark_all_seen: true,
+  }).catch(() => {}); // worst case, the history shows as new
 }

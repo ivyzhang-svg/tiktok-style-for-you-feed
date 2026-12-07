@@ -1,12 +1,19 @@
 "use client";
 
 // The floating glass tab bar, plus the "Demo" button beside it.
-import { motion } from "motion/react";
+//
+// The red dot on the Inbox bell comes from `unseen` from `useNotificationStatus(feed)`.
+// Stream keeps it current over WebSocket: a new notification bumps it, and
+// opening the Inbox (in this tab or any other) marks everything seen and clears it.
+import { AnimatePresence, motion } from "motion/react";
+import { type Feed, useNotificationStatus } from "@stream-io/feeds-react-sdk";
 import {
   RiGroupFill,
   RiHome5Fill,
   RiHome5Line,
   RiGroupLine,
+  RiNotification3Fill,
+  RiNotification3Line,
   RiPlayCircleFill,
   RiPlayCircleLine,
 } from "@remixicon/react";
@@ -16,17 +23,20 @@ import { useDemo } from "./DemoContext";
 import { useEffect, useState } from "react";
 import { scroller, scrollTop } from "@/lib/scroll";
 
-export type View = "feed" | "foryou" | "friends" | "you";
+export type View = "feed" | "foryou" | "friends" | "inbox" | "you";
 
 export function TabBar({
   view,
   onChange,
+  notifications,
   user,
 }: {
   view: View;
   onChange: (view: View) => void;
+  notifications: Feed;
   user: { name: string; image: string };
 }) {
+  const { unseen = 0 } = useNotificationStatus(notifications) ?? {};
   const tucked = useScrollingDown(view);
   const { wide } = useDemo();
 
@@ -46,7 +56,7 @@ export function TabBar({
       </motion.div>
       )}
       {/* Icon-only. Each tab keeps an accessible name. */}
-      <nav aria-label="Main" className="glass pointer-events-auto mx-auto flex h-14 w-full max-w-[288px] items-center gap-0.5 rounded-full p-1">
+      <nav aria-label="Main" className="glass pointer-events-auto mx-auto flex h-14 w-full max-w-[344px] items-center gap-0.5 rounded-full p-1">
         <Tab
           label="Home"
           active={view === "feed"}
@@ -64,6 +74,38 @@ export function TabBar({
           active={view === "friends"}
           onClick={() => onChange("friends")}
           icon={view === "friends" ? <RiGroupFill size={24} /> : <RiGroupLine size={24} />}
+        />
+        <Tab
+          label={unseen ? `Inbox, ${unseen} new` : "Inbox"}
+          active={view === "inbox"}
+          onClick={() => onChange("inbox")}
+          icon={
+            <span className="relative block">
+              {view === "inbox" ? <RiNotification3Fill size={24} /> : <RiNotification3Line size={24} />}
+              <AnimatePresence>
+                {unseen > 0 && (
+                  // A small red dot on the bell. It pops, and sends out a soft
+                  // ring, every time the count changes.
+                  <motion.span
+                    key={unseen}
+                    initial={{ scale: 0 }}
+                    animate={{ scale: 1 }}
+                    exit={{ scale: 0, opacity: 0 }}
+                    transition={{ type: "spring", stiffness: 600, damping: 20 }}
+                    className="absolute right-0 top-0 block h-2 w-2 rounded-full bg-signal shadow-[0_0_0_1.5px_var(--color-panel)]"
+                  >
+                    <motion.span
+                      aria-hidden
+                      initial={{ scale: 1, opacity: 0.55 }}
+                      animate={{ scale: 3.2, opacity: 0 }}
+                      transition={{ duration: 0.9, ease: "easeOut" }}
+                      className="absolute inset-0 rounded-full bg-signal"
+                    />
+                  </motion.span>
+                )}
+              </AnimatePresence>
+            </span>
+          }
         />
         <Tab
           label="You"

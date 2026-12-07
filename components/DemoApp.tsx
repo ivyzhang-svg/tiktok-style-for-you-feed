@@ -7,11 +7,13 @@
 //       user:<id>          the visitor's posts
 //       timeline:<id>      posts from the people they follow
 //       foryou:<id>        the ranked For You videos (read in ForYouView)
+//       notification:<id>  Stream's built-in aggregated notification feed (the Inbox)
 import { StatusBar } from "./StatusBar";
 import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { StreamFeeds, useCreateFeedsClient } from "@stream-io/feeds-react-sdk";
 import { ForYouView } from "./ForYouView";
+import { ActivityView } from "./ActivityView";
 import { FriendsView } from "./FriendsView";
 import { ProfileView } from "./ProfileView";
 import { Toaster, toast } from "./Toast";
@@ -99,6 +101,7 @@ function ConnectedDemo({ session }: { session: Session }) {
         // holds them behind a "New posts" pill.
         timeline: client.feed("timeline", userId, { onNewActivity: () => "add-to-start" }),
         forYou: client.feed("foryou", userId),
+        notifications: client.feed("notification", userId),
       },
     [client, userId],
   );
@@ -112,6 +115,8 @@ function ConnectedDemo({ session }: { session: Session }) {
       .catch(console.error);
     // Home: posts from the friends your timeline follows.
     feeds.timeline.getOrCreate({ limit: 20, watch: true }).catch(console.error);
+    // The Inbox: new notifications, unread counts and read/seen changes arrive by WebSocket.
+    feeds.notifications.getOrCreate({ limit: 20, watch: true }).catch(console.error);
   }, [feeds]);
 
   // When one tab resets the demo, reload the others so they pick up the new user.
@@ -147,12 +152,13 @@ function ConnectedDemo({ session }: { session: Session }) {
             {view === "feed" && <FeedView feed={feeds.timeline} onPosted={() => (setView("you"), toast("Posted to your profile"))} />}
             {view === "foryou" && <ForYouView feed={feeds.forYou} />}
             {view === "friends" && <FriendsView posts={feeds.posts} timeline={feeds.timeline} cast={session.cast} />}
+            {view === "inbox" && <ActivityView feed={feeds.notifications} posts={feeds.posts} />}
             {view === "you" && <ProfileView posts={feeds.posts} timeline={feeds.timeline} user={session.user} />}
           </motion.div>
         </AnimatePresence>
       </main>
       <Toaster />
-      <TabBar view={view} onChange={setView} user={session.user} />
+      <TabBar view={view} onChange={setView} notifications={feeds.notifications} user={session.user} />
       </DemoProvider>
     </StreamFeeds>
   );
