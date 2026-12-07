@@ -230,7 +230,7 @@ function Page({
       >
         {sheet && (
           <header className="relative flex h-12 shrink-0 items-center justify-center">
-            <h1 className="flex items-baseline gap-1.5 text-[14px] font-medium">
+            <h1 className="flex items-baseline gap-1 text-[14px] font-medium">
               {count > 0 && <AnimatedNumber value={count} />}
               {count === 0 ? "Comments" : count === 1 ? "comment" : "comments"}
             </h1>

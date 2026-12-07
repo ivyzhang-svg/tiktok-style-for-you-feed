@@ -138,6 +138,38 @@ const FRIEND_LIKES: Record<string, string[]> = {
   "glass-curve": ["sol.reyes", "kai.disposable"],
 };
 
+/**
+ * A few comments on each video, so the comments sheet isn't empty and the
+ * score's comment term differs between videos. `reply` is the creator answering.
+ */
+const VIDEO_COMMENTS: Record<string, Array<{ by: string; text: string; reply?: string }>> = {
+  "orange-gates": [
+    { by: "hana.frames", text: "How early did you get there to have it this empty?", reply: "Just after 6am. Worth every minute." },
+    { by: "kai.disposable", text: "The way the light comes through the gaps" },
+    { by: "noor.studio", text: "Adding this to the list for spring" },
+    { by: "leo.matte", text: "Watched this four times, no regrets" },
+  ],
+  dunes: [
+    { by: "june.on.film", text: "The camel has the best seat in the house", reply: "He knew it, too." },
+    { by: "ezra.hikes", text: "How hot was it out there?" },
+    { by: "mira.halloway", text: "This is so calming to watch" },
+  ],
+  "cabin-sunset": [
+    { by: "olive.fields", text: "Where is this cabin? I need to go" },
+    { by: "wren.outside", text: "Those colors don't look real" },
+    { by: "sol.reyes", text: "Saving this for a bad day" },
+  ],
+  "dusk-water": [
+    { by: "bo.lens", text: "So still. Love it." },
+    { by: "ana.luz", text: "What time was this?", reply: "Around 7, right as the lights came on." },
+  ],
+  "glass-curve": [
+    { by: "grace.liu", text: "The reflections on the glass are unreal" },
+    { by: "marco.rossi", text: "Is this the museum by the lake?" },
+  ],
+  "window-seat": [{ by: "lou.lou", text: "Coast road playlist when?" }],
+};
+
 /** The id of a visitor's copy of a video. Only these ids are accepted by /api/watch. */
 export const forYouId = (userId: string, slug: string) => `${userId}-fy-${slug}`;
 export const isForYouId = (userId: string, id: string) => id.startsWith(`${userId}-fy-`);
@@ -167,6 +199,11 @@ export async function seedForYou(userId: string) {
       for (let n = 0; n < v.likes; n++) {
         const liker = `${CROWD_PREFIX}${String((i * 97 + n * 13) % CROWD_SIZE).padStart(4, "0")}`;
         await client.feeds.addActivityReaction({ activity_id: id, type: "like", user_id: liker }).catch(() => {});
+      }
+      // Comments from the cast, with the creator replying to some.
+      for (const c of VIDEO_COMMENTS[v.slug] ?? []) {
+        const { comment } = await client.feeds.addComment({ object_id: id, object_type: "activity", comment: c.text, user_id: castId(c.by) });
+        if (c.reply) await client.feeds.addComment({ parent_id: comment.id, comment: c.reply, user_id: castId(v.author) });
       }
     }),
   );
