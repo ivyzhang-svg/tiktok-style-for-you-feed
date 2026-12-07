@@ -190,7 +190,7 @@ body {
 .stage-panel {
   display: none;
 }
-@media (min-width: 1180px) and (min-height: 760px) {
+@media (min-width: 1180px) and (min-height: 640px) {
   .stage-panel {
     display: block;
     position: fixed;
@@ -226,7 +226,7 @@ body {
   display: none;
 }
 
-@media (min-width: 768px) and (min-height: 760px) {
+@media (min-width: 768px) and (min-height: 640px) {
   html,
   body {
     height: 100%;
@@ -343,13 +343,13 @@ body {
   bottom: calc(56px + max(20px, env(safe-area-inset-bottom)) + 72px);
 }
 /* Same breakpoint as the phone frame above. */
-@media (min-width: 768px) and (min-height: 760px) {
+@media (min-width: 768px) and (min-height: 640px) {
   .fy-stage {
     height: calc(min(844px, 100dvh - 96px) - var(--status-h));
   }
 }
-/* Wide screens: the Demo controls sit beside the phone, so the rail can sit lower. */
-@media (min-width: 1180px) and (min-height: 760px) {
+/* Desktop: the Demo controls sit beside the phone, so the rail can sit lower. */
+@media (min-width: 768px) and (min-height: 640px) {
   .fy-rail {
     bottom: calc(56px + max(20px, env(safe-area-inset-bottom)) + 22px);
   }
@@ -357,4 +357,36 @@ body {
 /* The progress bar sits just above the floating tab bar, under the caption. */
 .fy-progress {
   bottom: calc(56px + max(20px, env(safe-area-inset-bottom)) + 8px);
+}
+
+/* Desktop windows too narrow for a panel on each side (768 to 1179 px): the
+   Demo controls sit in a column beside the phone, so they're never inside it.
+   Behind the scenes needs the wider layout (1180 px and up). */
+@media (min-width: 768px) and (max-width: 1179px) and (min-height: 640px) {
+  .app-stage {
+    gap: 40px;
+  }
+  .app-frame {
+    margin: 0 !important;
+    flex-shrink: 0;
+  }
+  .stage-left {
+    display: block;
+    order: 2;
+    width: 288px;
+    flex-shrink: 0;
+    max-height: min(844px, calc(100dvh - 96px));
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+}
+
+/* Full-height dark pages (Your For You): the status bar goes clear with white
+   text so the page runs to the top of the phone. */
+.app-frame[data-status="dark"] .status-bar {
+  color: #fff;
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  transition: color 0.2s;
 }

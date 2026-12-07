@@ -6,7 +6,8 @@ import { createContext, useContext, useEffect, useState } from "react";
 import type { View } from "./TabBar";
 
 /** Wide enough for a panel on each side of the phone. */
-export const WIDE_QUERY = "(min-width: 1180px) and (min-height: 760px)";
+// Any screen that shows the phone frame: the demo's tools sit outside it (see .stage-panel in globals.css).
+export const WIDE_QUERY = "(min-width: 768px) and (min-height: 640px)";
 
 type DemoState = {
   wide: boolean;

@@ -20,7 +20,12 @@ export type LogEntry = View & {
   totals?: { plays: number; seconds: number; completions: number; rewatches: number };
 };
 
+/** One thing the feed learned about you, newest first (the Your For You page). */
+export type Learned = { id: number; at: number; text: string; changes?: Array<{ tag: string; from: number; to: number }> };
+
 const queue: Array<View & { label: string }> = [];
+let learned: Learned[] = [];
+let learnedId = 1;
 let log: LogEntry[] = [];
 let live: Live | null = null;
 const listeners = new Set<() => void>();
@@ -49,7 +54,7 @@ function flush() {
 async function send() {
   if (queue.length === 0) return;
   const batch = queue.splice(0, 50);
-  let results: Array<{ activity_id: string; watch: LogEntry["totals"] }> = [];
+  let results: Array<{ activity_id: string; watch: LogEntry["totals"]; learned?: Array<{ tag: string; from: number; to: number }> }> = [];
   let ok = false;
   try {
     const res = await fetch("/api/watch", {
@@ -73,8 +78,23 @@ async function send() {
     const [r] = pending.splice(i, 1);
     return { ...entry, status: "sent", totals: r.watch };
   });
+  // Interests Stream raised because you finished a video: say so.
+  for (const r of results) {
+    if (!r.learned?.length) continue;
+    const label = batch.find((b) => b.activity_id === r.activity_id)?.label ?? "a video";
+    const entry = noteLearned(`You finished “${label}”`, r.learned);
+    window.dispatchEvent(new CustomEvent("foryou:learned", { detail: entry }));
+  }
   emit();
   if (results.length) window.dispatchEvent(new Event("foryou:changed"));
+}
+
+/** Adds to what the feed learned this visit (a finished video, a slider, show more / less). */
+export function noteLearned(text: string, changes?: Learned["changes"]) {
+  const entry: Learned = { id: learnedId++, at: Date.now(), text, changes };
+  learned = [entry, ...learned].slice(0, 12);
+  emit();
+  return entry;
 }
 
 /** Starts sending: every 5 seconds, and when the page is hidden. Returns a stop function. */
@@ -94,4 +114,5 @@ export const flushNow = flush;
 
 const subscribe = (l: () => void) => (listeners.add(l), () => listeners.delete(l));
 export const useWatchLog = () => useSyncExternalStore(subscribe, () => log, () => log);
+export const useLearned = () => useSyncExternalStore(subscribe, () => learned, () => learned);
 export const useLiveWatch = () => useSyncExternalStore(subscribe, () => live, () => null);

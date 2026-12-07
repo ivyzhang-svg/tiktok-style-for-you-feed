@@ -11,6 +11,7 @@ import "server-only";
 import { getStreamClient } from "./stream-server";
 import { CROWD_PREFIX, CROWD_SIZE } from "./crowd";
 import { castId } from "./demo-data";
+import { FINISH_BOOST, WEIGHTS as W } from "./score-weights";
 
 /** Watch totals kept on each video, in `custom.watch`. */
 export type WatchTotals = { plays: number; seconds: number; completions: number; rewatches: number };
@@ -18,16 +19,16 @@ export const NO_WATCH: WatchTotals = { plays: 0, seconds: 0, completions: 0, rew
 
 /** The `score` for the `foryou` group: Stream's `for_you_v2` formula, plus interests and watch time. */
 export const FOR_YOU_SCORE = `(
-    ln(1 + reaction_count) + 3 * ln(1 + comment_count) + 4 * ln(1 + share_count) + 2 * ln(1 + bookmark_count)
-  + 4 * preference_score
-  + 2 * interest_score
-  + 3 * ln(1 + custom.watch.seconds / max(1, custom.watch.plays))
-  + 4 * min(1, custom.watch.completions / max(1, custom.watch.plays))
-  + 2 * ln(1 + custom.watch.rewatches / max(1, custom.watch.plays))
+    ${W.likes} * ln(1 + reaction_count) + ${W.comments} * ln(1 + comment_count) + ${W.shares} * ln(1 + share_count) + ${W.saves} * ln(1 + bookmark_count)
+  + ${W.preference} * preference_score
+  + ${W.interest} * interest_score
+  + ${W.watch} * ln(1 + custom.watch.seconds / max(1, custom.watch.plays))
+  + ${W.finish} * min(1, custom.watch.completions / max(1, custom.watch.plays))
+  + ${W.rewatch} * ln(1 + custom.watch.rewatches / max(1, custom.watch.plays))
 )
   * for_you_decay(time)
   * (neg_feedback >= 3 ? 1.0 - min(0.5, 0.1 * neg_feedback) : 1.0)
-  * (1 + 0.5 * author_affinity)`;
+  * (1 + ${W.follow} * author_affinity)`;
 
 /** Paid plans can also turn on long dwells (`STREAM_FEEDS_PLAN=paid`). */
 export const PAID_PLAN = process.env.STREAM_FEEDS_PLAN === "paid" || process.env.STREAM_FEEDS_PLAN === "enterprise";
@@ -246,16 +247,26 @@ async function addWatchNow(activityId: string, add: WatchTotals) {
   return { activity, watch: next };
 }
 
-/** Nudges up the viewer's interest in a finished video's tags (Stream keeps them as `-1..1`). */
+/**
+ * Nudges up the viewer's interest in a finished video's tags (Stream keeps
+ * them as `-1..1`). Returns what changed, so the app can show what it learned.
+ */
 export async function boostInterests(userId: string, tags: string[]) {
-  if (tags.length === 0) return;
+  if (tags.length === 0) return [];
   const client = getStreamClient();
   const { interests } = await client.feeds.getUserInterests({ user_id: userId });
   const weight = (tag: string) => interests.find((i) => i.tag === tag)?.weight ?? 0;
-  await client.feeds.upsertUserInterests({
-    user_id: userId,
-    interests: tags.map((tag) => ({ tag, weight: Math.min(1, Math.round((weight(tag) + 0.15) * 100) / 100) })),
-  });
+  const changes = tags.map((tag) => ({ tag, from: weight(tag), to: Math.min(1, Math.round((weight(tag) + FINISH_BOOST) * 100) / 100) }));
+  await client.feeds.upsertUserInterests({ user_id: userId, interests: changes.map((c) => ({ tag: c.tag, weight: c.to })) });
+  return changes.filter((c) => c.to !== c.from);
+}
+
+/** Every tag in the demo's catalogue: the interests a visitor can set. */
+export const CATALOGUE_TAGS = [...new Set(VIDEOS.flatMap((v) => v.tags))];
+
+/** Sets one interest to a weight the viewer chose (the Your For You page). */
+export async function setInterest(userId: string, tag: string, weight: number) {
+  await getStreamClient().feeds.upsertUserInterests({ user_id: userId, interests: [{ tag, weight }] });
 }
 
 /**

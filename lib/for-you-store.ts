@@ -9,6 +9,7 @@
 //    this"). Read again on every "foryou:changed" event.
 //  - moves: how the order changed between two reads, e.g. #6 → #1.
 import { useSyncExternalStore } from "react";
+import { WEIGHTS as W } from "./score-weights";
 
 export type Ranking = { on: boolean; mode: "custom" | "preset" | "off"; reason?: string };
 export type RankedPost = {
@@ -104,12 +105,60 @@ export function watchTerms({ watch: w, likes, comments, shares, saves }: Pick<Ra
   const finish = Math.min(1, w.completions / plays);
   const again = w.rewatches / plays;
   return [
-    { key: "likes", label: "Likes", input: `${likes}`, points: Math.log(1 + likes) },
-    { key: "comments", label: "Comments", input: `${comments}`, points: 3 * Math.log(1 + comments) },
-    { key: "shares", label: "Shares", input: `${shares}`, points: 4 * Math.log(1 + shares) },
-    { key: "saves", label: "Saves", input: `${saves}`, points: 2 * Math.log(1 + saves) },
-    { key: "watch", label: "Watch time", input: `${perPlay.toFixed(1)} s/play`, points: 3 * Math.log(1 + perPlay) },
-    { key: "finish", label: "Finished", input: `${Math.round(finish * 100)}%`, points: 4 * finish },
-    { key: "again", label: "Rewatched", input: `${again.toFixed(2)}/play`, points: 2 * Math.log(1 + again) },
+    { key: "likes", label: "Likes", input: `${likes}`, points: W.likes * Math.log(1 + likes) },
+    { key: "comments", label: "Comments", input: `${comments}`, points: W.comments * Math.log(1 + comments) },
+    { key: "shares", label: "Shares", input: `${shares}`, points: W.shares * Math.log(1 + shares) },
+    { key: "saves", label: "Saves", input: `${saves}`, points: W.saves * Math.log(1 + saves) },
+    { key: "watch", label: "Watch time", input: `${perPlay.toFixed(1)} s/play`, points: W.watch * Math.log(1 + perPlay) },
+    { key: "finish", label: "Finished", input: `${Math.round(finish * 100)}%`, points: W.finish * finish },
+    { key: "again", label: "Rewatched", input: `${again.toFixed(2)}/play`, points: W.rewatch * Math.log(1 + again) },
   ];
+}
+
+/** One reason a video sits where it does, in plain words, for "Why you're seeing this". */
+export type Signal = { key: string; title: string; detail: string; points?: number; boost?: string };
+
+const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+
+/**
+ * The signals the score weighs for one video, strongest first, from its real
+ * numbers: watch time, engagement, your interests in its tags, your feedback,
+ * and whether you follow the creator (a boost on the whole score, so no points).
+ */
+export function signals(post: RankedPost, interests: ForYouData["interests"]): Signal[] {
+  const t = Object.fromEntries(watchTerms(post).map((x) => [x.key, x]));
+  const plays = Math.max(1, post.watch.plays);
+  const out: Signal[] = [];
+  out.push({
+    key: "watch",
+    title: `People watch ${(post.watch.seconds / plays).toFixed(1)} s of it`,
+    detail: `${Math.round(100 * Math.min(1, post.watch.completions / plays))}% finish it · ${post.watch.rewatches ? `${(post.watch.rewatches / plays).toFixed(2)} rewatches a play` : "no rewatches yet"}`,
+    points: t.watch.points + t.finish.points + t.again.points,
+  });
+  const engaged = t.likes.points + t.comments.points + t.shares.points + t.saves.points;
+  out.push({
+    key: "engagement",
+    title: [plural(post.likes, "like"), plural(post.comments, "comment"), post.saves ? plural(post.saves, "save") : ""].filter(Boolean).join(", "),
+    detail: `A comment counts ${W.comments / W.likes}× a like, a share ${W.shares / W.likes}×`,
+    points: engaged,
+  });
+  // Your interests: the strongest of this video's tags.
+  const mine = post.tags
+    .map((tag) => ({ tag, weight: interests.find((i) => i.tag === tag)?.weight ?? 0 }))
+    .sort((a, b) => b.weight - a.weight)[0];
+  if (mine && mine.weight !== 0) {
+    out.push({
+      key: "interest",
+      title: mine.weight > 0 ? `You like #${mine.tag}` : `You see less #${mine.tag}`,
+      detail: `Your interest: ${mine.weight.toFixed(2)}, from what you finish and what you set`,
+      points: W.interest * mine.weight,
+    });
+  }
+  const preference = Number(post.score_vars.preference_score ?? 0);
+  if (preference) {
+    out.push({ key: "preference", title: preference > 0 ? "You asked for more like this" : "You asked for less like this", detail: "From Show more / Show less", points: W.preference * preference });
+  }
+  out.sort((a, b) => (b.points ?? 0) - (a.points ?? 0));
+  if (post.followed) out.unshift({ key: "follow", title: `You follow @${post.author}`, detail: "A boost on everything they post", boost: `up to ${1 + W.follow}×` });
+  return out;
 }

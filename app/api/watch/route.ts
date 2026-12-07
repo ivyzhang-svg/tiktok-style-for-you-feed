@@ -4,6 +4,7 @@
 // This route turns them into Stream data the For You ranking reads:
 //  1. any plan: the video's watch totals, in `custom.watch` (`updateActivityPartial`)
 //  2. any plan: a finished video nudges up the viewer's interest in its tags
+//     (returned as `learned`, so the app can say what it learned)
 //  3. paid plans: a `dwell` event per view (`trackActivityMetrics`), for long dwells
 //
 // The user comes from the session cookie, never from the request body, and
@@ -45,8 +46,8 @@ export async function POST(request: Request) {
       completions: v.completions,
       rewatches: v.rewatches,
     });
-    if (v.completions > 0) await boostInterests(userId, activity.interest_tags ?? []);
-    results.push({ activity_id: v.activity_id, watch });
+    const learned = v.completions > 0 ? await boostInterests(userId, activity.interest_tags ?? []) : [];
+    results.push({ activity_id: v.activity_id, watch, learned });
   }
 
   if (PAID_PLAN && views.length) {

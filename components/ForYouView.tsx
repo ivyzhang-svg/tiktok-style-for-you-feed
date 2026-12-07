@@ -19,6 +19,7 @@ import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "motion/react";
 import { type ActivityResponse, type Feed, useFeedActivities, useFeedsClient } from "@stream-io/feeds-react-sdk";
 import {
+  RiArrowRightSLine,
   RiArrowUpLine,
   RiBookmarkFill,
   RiBookmarkLine,
@@ -26,7 +27,9 @@ import {
   RiSendPlaneFill,
   RiSparklingLine,
   RiCloseLine,
+  RiEqualizer2Line,
   RiEyeOffLine,
+  RiQuestionLine,
   RiHeart3Fill,
   RiMoreFill,
   RiRefreshLine,
@@ -43,6 +46,9 @@ import { SendSheet } from "./SendSheet";
 import { CollectionsSheet, SavedBar } from "./SaveToCollection";
 import { toast } from "./Toast";
 import { save, unsave } from "@/lib/saves";
+import { noteLearned, type Learned } from "@/lib/watch-queue";
+import { WhySheet } from "./WhySheet";
+import { YourForYou } from "./YourForYou";
 
 type Tab = "friends" | "following" | "foryou";
 
@@ -67,6 +73,9 @@ export function ForYouView({ feed }: { feed: Feed }) {
   const [savedBar, setSavedBar] = useState<ActivityResponse | null>(null);
   const [collectionFor, setCollectionFor] = useState<ActivityResponse | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [whyFor, setWhyFor] = useState<ActivityResponse | null>(null);
+  const [pageOpen, setPageOpen] = useState(false);
+  const [learned, setLearned] = useState<Learned | null>(null);
   const [tab, setTab] = useState<Tab>(() => last.tab);
   // Videos that moved up on the last refresh: from and to (1-based), and why, if a Demo control did it.
   const [movedUp, setMovedUp] = useState<Record<string, { from: number; to: number; cause?: string }>>({});
@@ -89,6 +98,22 @@ export function ForYouView({ feed }: { feed: Feed }) {
     window.addEventListener("foryou:moved", onMoved);
     return () => window.removeEventListener("foryou:moved", onMoved);
   }, []);
+
+  // Finishing a video raised some interests in Stream: say what it learned.
+  useEffect(() => {
+    const onLearned = (e: Event) => {
+      const entry = (e as CustomEvent<Learned>).detail;
+      if (entry.changes?.length) setLearned(entry);
+    };
+    window.addEventListener("foryou:learned", onLearned);
+    return () => window.removeEventListener("foryou:learned", onLearned);
+  }, []);
+
+  useEffect(() => {
+    if (!learned) return;
+    const t = setTimeout(() => setLearned(null), 3600);
+    return () => clearTimeout(t);
+  }, [learned]);
 
   // Send watch summaries to /api/watch while this tab is open.
   useEffect(() => startWatchQueue(), []);
@@ -209,6 +234,7 @@ export function ForYouView({ feed }: { feed: Feed }) {
 
   async function feedback(post: ActivityResponse, kind: "show_more" | "show_less" | "hide") {
     setMenuFor(null);
+    setWhyFor(null);
     if (!client) return;
     try {
       await client.activityFeedback({ activity_id: post.id, [kind]: true });
@@ -218,6 +244,7 @@ export function ForYouView({ feed }: { feed: Feed }) {
       } else {
         const tags = post.interest_tags.map((t) => `#${t}`).join(" ");
         toast(kind === "show_more" ? `More like this: ${tags}` : `Less like this: ${tags}`);
+        noteLearned(kind === "show_more" ? `You asked for more like “${post.text}”` : `You asked for less like “${post.text}”`);
       }
       window.dispatchEvent(new Event("foryou:changed"));
     } catch (err) {
@@ -268,6 +295,15 @@ export function ForYouView({ feed }: { feed: Feed }) {
         </div>
         <button
           type="button"
+          onClick={() => setPageOpen(true)}
+          aria-label="Your For You: what your feed knows about you"
+          title="Your For You"
+          className="pointer-events-auto absolute left-3 grid h-9 w-9 place-items-center rounded-full text-white/90 transition active:scale-90 [filter:drop-shadow(0_1px_4px_rgba(0,0,0,0.5))]"
+        >
+          <RiEqualizer2Line size={20} aria-hidden />
+        </button>
+        <button
+          type="button"
           onClick={refresh}
           aria-label="Refresh: Stream ranks the feed again"
           title="Refresh"
@@ -276,6 +312,30 @@ export function ForYouView({ feed }: { feed: Feed }) {
           <RiRefreshLine size={20} aria-hidden className={refreshing ? "animate-spin" : ""} />
         </button>
       </div>
+
+      {/* What finishing a video just taught Stream (from /api/watch). */}
+      <AnimatePresence>
+        {learned && (
+          <motion.button
+            key={learned.id}
+            type="button"
+            onClick={() => setPageOpen(true)}
+            initial={{ opacity: 0, y: -10, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -6, transition: { duration: 0.18 } }}
+            transition={{ type: "spring", stiffness: 460, damping: 32 }}
+            aria-live="polite"
+            className="absolute left-1/2 top-14 z-30 flex max-w-[calc(100%-32px)] -translate-x-1/2 items-center gap-1.5 whitespace-nowrap rounded-full border border-white/[0.12] bg-black/55 px-3 py-1.5 text-[12.5px] text-white backdrop-blur-md"
+          >
+            <span className="text-white/75">Learned</span>
+            {learned.changes!.map((c) => (
+              <span key={c.tag} className="tabular-nums text-[#8fbcff]">
+                #{c.tag} +{(c.to - c.from).toFixed(2)}
+              </span>
+            ))}
+          </motion.button>
+        )}
+      </AnimatePresence>
 
       <div ref={scroller} onScroll={onScroll} className="fy-scroller" aria-label="For You videos">
         {visible.map((post) => (
@@ -292,6 +352,7 @@ export function ForYouView({ feed }: { feed: Feed }) {
               onSend={() => setSendFor(post)}
               onSaved={(saved) => setSavedBar(saved ? post : null)}
               onMore={() => setMenuFor(post)}
+              onWhy={() => setWhyFor(post)}
             />
           </section>
         ))}
@@ -318,7 +379,25 @@ export function ForYouView({ feed }: { feed: Feed }) {
         }}
       />
       <CollectionsSheet post={collectionFor} onClose={() => setCollectionFor(null)} />
-      <FeedbackSheet post={menuFor} onClose={() => setMenuFor(null)} onPick={feedback} />
+      <FeedbackSheet
+        post={menuFor}
+        onClose={() => setMenuFor(null)}
+        onPick={feedback}
+        onWhy={(post) => {
+          setMenuFor(null);
+          setWhyFor(post);
+        }}
+      />
+      <WhySheet
+        post={whyFor}
+        onClose={() => setWhyFor(null)}
+        onFeedback={feedback}
+        onOpenPage={() => {
+          setWhyFor(null);
+          setPageOpen(true);
+        }}
+      />
+      <YourForYou open={pageOpen} onClose={() => setPageOpen(false)} />
       <PostPage feed={feed} activity={open} sheet onClose={() => setCommentsFor(null)} />
     </div>
   );
@@ -332,6 +411,7 @@ function Overlay({
   onSend,
   onSaved,
   onMore,
+  onWhy,
 }: {
   post: ActivityResponse;
   why: string | null;
@@ -340,6 +420,7 @@ function Overlay({
   onSend: () => void;
   onSaved: (saved: boolean) => void;
   onMore: () => void;
+  onWhy: () => void;
 }) {
   const client = useFeedsClient();
   const liked = post.own_reactions?.some((r) => r.type === "like") ?? false;
@@ -397,11 +478,21 @@ function Overlay({
       </AnimatePresence>
       <div className="fy-caption pointer-events-none absolute left-4 right-20">
         {/* Why you're seeing this: only from the reasons Stream returned (GET /api/for-you). */}
+        {/* Tap it to see everything behind it (WhySheet). */}
         {why && (
-          <p className="mb-2 inline-flex max-w-full items-center gap-1 rounded-full bg-white/15 px-2 py-0.5 text-[12px] backdrop-blur-sm">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onWhy();
+            }}
+            aria-label={`${why}. Why you're seeing this`}
+            className="pointer-events-auto mb-2 inline-flex max-w-full items-center gap-1 rounded-full border border-white/20 bg-white/15 py-0.5 pl-2 pr-1.5 text-[12px] backdrop-blur-sm transition active:scale-95"
+          >
             <RiSparklingLine size={13} aria-hidden className="shrink-0" />
             <span className="truncate">{why}</span>
-          </p>
+            <RiArrowRightSLine size={14} aria-hidden className="-ml-0.5 shrink-0 opacity-70" />
+          </button>
         )}
         <p className="text-[15px] font-semibold">@{post.user.name ?? post.user.id}</p>
         <p className="mt-1 text-[14px] leading-5 text-white/95">{post.text}</p>
@@ -459,10 +550,12 @@ function FeedbackSheet({
   post,
   onClose,
   onPick,
+  onWhy,
 }: {
   post: ActivityResponse | null;
   onClose: () => void;
   onPick: (post: ActivityResponse, kind: "show_more" | "show_less" | "hide") => void;
+  onWhy: (post: ActivityResponse) => void;
 }) {
   useEscape(!!post, onClose);
   // Portaled into the phone frame, above the floating tab bar (like PostPage).
@@ -487,6 +580,7 @@ function FeedbackSheet({
                 <RiCloseLine size={20} aria-hidden />
               </button>
             </div>
+            <SheetRow icon={<RiQuestionLine size={20} />} label="Why you're seeing this" hint="What the score weighs for this video" onClick={() => onWhy(post)} />
             <SheetRow icon={<RiThumbUpLine size={20} />} label="Show more like this" hint={post.interest_tags.map((t) => `#${t}`).join(" ")} onClick={() => onPick(post, "show_more")} />
             <SheetRow icon={<RiThumbDownLine size={20} />} label="Show less like this" hint="After a few, videos with these tags rank lower" onClick={() => onPick(post, "show_less")} />
             <SheetRow icon={<RiEyeOffLine size={20} />} label="Not interested" hint="Hides this video from all your feeds" onClick={() => onPick(post, "hide")} />
