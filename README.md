@@ -10,6 +10,11 @@ A complete Next.js app that shows how to build a TikTok-style **For You** video 
 
 ![The demo app: the For You feed, the Demo controls that act on the video on screen, and the Friends tab](docs/hero.jpg)
 
+<p align="center">
+  <img src="docs/fy-glass-box.webp" width="320" alt="Tapping 'Because you follow @theo.wanders' on a video opens 'Why you're seeing this': the signals the score weighs for that video. 'How your For You works' opens Your For You, where #architecture is set to Less, and Recently learned shows 'You set #architecture to Less'.">
+</p>
+<p align="center"><sub>Why you're seeing this, and what your feed knows about you: the signals Stream ranks with, and your topics, saved to Stream.</sub></p>
+
 Every visitor gets their own demo account. Swipe through videos, and use the **Demo** controls to have demo viewers watch, finish and rewatch a video, then see the feed's order change.
 
 A video feed needs people and posts around it, so around it is a small but complete app, and every part of it runs on Stream Feeds too: a home timeline of friends' photos, posting, likes, comments with threaded replies, sending, saves and collections, follows and a profile. See [The rest of the app](#the-rest-of-the-app).
