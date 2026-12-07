@@ -110,13 +110,13 @@ export function InboxRow({
   const latest = group.activities[0];
   const comment = latest?.notification_context?.trigger?.comment;
   const said = comment?.comment ?? latest?.text;
-  const n = group.activity_count;
   const [replying, setReplying] = useState(false);
 
   let action: string;
   if (kind === "reaction") action = `liked your ${target.thing}.`;
-  else if (kind === "comment") action = n === 1 && said ? `commented: ${said}` : `left ${n} comments on your ${target.thing}.`;
-  else if (kind === "reply") action = n === 1 && said ? `replied to your comment: ${said}` : `replied to your comment ${n} times.`;
+  // Comments show what was said (the newest one); "and 4 others" says there's more.
+  else if (kind === "comment") action = said ? `commented: ${said}` : `commented on your ${target.thing}.`;
+  else if (kind === "reply") action = said ? `replied to your comment: ${said}` : `replied to your comment.`;
   else action = "interacted with you.";
 
   // The demo's seeded history is created moments before you arrive, so
@@ -299,7 +299,7 @@ export function NewFollowersRow({ groups, onOpen }: { groups: Group[]; onOpen: (
       <span className="min-w-0 flex-1 text-[14px] leading-[19px]">
         <span className="block font-semibold">New followers</span>
         <span className="block truncate text-muted">
-          {latest ? `${latest.name} started following you.` : "When someone follows you, you'll see it here."}
+          {latest ? `${latest.name} started following you.` : "See who's following you"}
         </span>
       </span>
       {unread > 0 && (

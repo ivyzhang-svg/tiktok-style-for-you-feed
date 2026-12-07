@@ -110,17 +110,6 @@ export async function seedHistory(userId: string, postIds: string[]) {
       });
     });
   }
-  for (const u of pastFollowers) {
-    events.push({
-      run: () =>
-        client.feeds.follow({
-          source: `timeline:${u.id}`,
-          target: `user:${userId}`,
-          activity_copy_limit: 0,
-          create_notification_activity: true,
-        }).catch(() => {}),
-    });
-  }
 
   const LANES = 8;
   const lanes: Event[][] = Array.from({ length: LANES }, () => []);
@@ -139,6 +128,15 @@ export async function seedHistory(userId: string, postIds: string[]) {
       for (const i of likers) await client.feeds.addActivityReaction({ activity_id: post, type: "like", user_id: crowdId(i) }).catch(() => {});
     }),
   ]);
+  // The follows last, so they're the newest and the Inbox's New followers row
+  // has someone to show from its first page.
+  await Promise.all(
+    pastFollowers.map((u) =>
+      client.feeds
+        .follow({ source: `timeline:${u.id}`, target: `user:${userId}`, activity_copy_limit: 0, create_notification_activity: true })
+        .catch(() => {}),
+    ),
+  );
 
   // Notifications are created in the background a moment after each action.
   // Give them time to land, then mark the whole history as read and seen.
