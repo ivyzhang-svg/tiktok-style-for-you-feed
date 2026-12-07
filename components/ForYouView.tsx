@@ -48,7 +48,7 @@ import { toast } from "./Toast";
 import { save, unsave } from "@/lib/saves";
 import { noteLearned, type Learned } from "@/lib/watch-queue";
 import { WhySheet } from "./WhySheet";
-import { YourForYou } from "./YourForYou";
+import { YourForYou, movement } from "./YourForYou";
 
 type Tab = "friends" | "following" | "foryou";
 
@@ -67,6 +67,8 @@ export function ForYouView({ feed }: { feed: Feed }) {
   const { activities = [], has_next_page, is_loading, loadNextPage } = useFeedActivities(feed) ?? {};
   const scroller = useRef<HTMLDivElement>(null);
   const [hidden, setHidden] = useState<Set<string>>(new Set());
+  // "Not interested": the video shrinks away first, then the next one takes its place.
+  const [leaving, setLeaving] = useState<string | null>(null);
   const [commentsFor, setCommentsFor] = useState<string | null>(null);
   const [menuFor, setMenuFor] = useState<ActivityResponse | null>(null);
   const [sendFor, setSendFor] = useState<ActivityResponse | null>(null);
@@ -236,10 +238,18 @@ export function ForYouView({ feed }: { feed: Feed }) {
     setMenuFor(null);
     setWhyFor(null);
     if (!client) return;
+    // Not interested goes at once; it comes back if Stream says no.
+    let gone: ReturnType<typeof setTimeout> | undefined;
+    if (kind === "hide") {
+      setLeaving(post.id);
+      gone = setTimeout(() => {
+        setHidden((h) => new Set(h).add(post.id));
+        setLeaving(null);
+      }, 340);
+    }
     try {
       await client.activityFeedback({ activity_id: post.id, [kind]: true });
       if (kind === "hide") {
-        setHidden((h) => new Set(h).add(post.id));
         toast("Got it. You won't see this video again.");
       } else {
         const tags = post.interest_tags.map((t) => `#${t}`).join(" ");
@@ -249,6 +259,15 @@ export function ForYouView({ feed }: { feed: Feed }) {
       window.dispatchEvent(new Event("foryou:changed"));
     } catch (err) {
       console.error(err);
+      if (kind === "hide") {
+        clearTimeout(gone);
+        setLeaving(null);
+        setHidden((h) => {
+          const next = new Set(h);
+          next.delete(post.id);
+          return next;
+        });
+      }
       toast("Couldn't send that. Try again.");
     }
   }
@@ -329,8 +348,8 @@ export function ForYouView({ feed }: { feed: Feed }) {
           >
             <span className="text-white/75">Learned</span>
             {learned.changes!.map((c) => (
-              <span key={c.tag} className="tabular-nums text-[#8fbcff]">
-                #{c.tag} +{(c.to - c.from).toFixed(2)}
+              <span key={c.tag} className="text-[#8fbcff]">
+                #{c.tag} {movement(c.to - c.from)}
               </span>
             ))}
           </motion.button>
@@ -340,7 +359,13 @@ export function ForYouView({ feed }: { feed: Feed }) {
       <div ref={scroller} onScroll={onScroll} className="fy-scroller" aria-label="For You videos">
         {visible.map((post) => (
           <section key={post.id} data-id={post.id} className="fy-slide relative" aria-label={post.text}>
-            <VideoPost activity={post} root={scroller} onDoubleTap={() => like(post)} />
+            <div
+              className={`absolute inset-0 overflow-hidden transition-[transform,opacity,border-radius] duration-300 ease-[cubic-bezier(0.4,0,1,1)] ${
+                leaving === post.id ? "scale-[0.86] rounded-[28px] opacity-0" : ""
+              }`}
+            >
+            {/* Long-press (or right-click) opens the same sheet as ⋯, like TikTok. */}
+            <VideoPost activity={post} root={scroller} onDoubleTap={() => like(post)} onLongPress={() => setMenuFor(post)} />
             <Overlay
               post={post}
               // Friends: which friends liked it. Following: nothing (it's all people you follow). For You: Stream's reason.
@@ -354,6 +379,7 @@ export function ForYouView({ feed }: { feed: Feed }) {
               onMore={() => setMenuFor(post)}
               onWhy={() => setWhyFor(post)}
             />
+            </div>
           </section>
         ))}
         {!is_loading && visible.length === 0 && (

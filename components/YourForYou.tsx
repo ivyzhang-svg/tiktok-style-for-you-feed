@@ -59,7 +59,7 @@ function Page({ onClose }: { onClose: () => void }) {
     try {
       const res = await fetch("/api/interests", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ tag, weight: to }) });
       if (!res.ok) throw new Error(String(res.status));
-      noteLearned(`You set #${tag}`, [{ tag, from, to }]);
+      noteLearned(`You set #${tag} to ${LEVELS[levelOf(to)].label}`);
       window.dispatchEvent(new Event("foryou:changed"));
     } catch {
       setEdits((e) => ({ ...e, [tag]: from }));
@@ -134,16 +134,23 @@ function Page({ onClose }: { onClose: () => void }) {
         {learned.length === 0 ? (
           <p className="text-[14px] leading-5 text-white/50">Finish a video, change a topic or tap Show more, and what your feed learns shows up here.</p>
         ) : (
-          <ul className="space-y-2.5">
+          <ul>
             <AnimatePresence initial={false}>
               {learned.map((l) => (
-                <motion.li key={l.id} layout initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} className="text-[14px] leading-5">
-                  <span className="text-white/85">{l.text}</span>
-                  {l.changes?.map((c) => (
-                    <span key={c.tag} className="block text-[13px] tabular-nums text-[#7fb2ff]">
-                      #{c.tag} {c.from.toFixed(2)} → {c.to.toFixed(2)}
-                    </span>
-                  ))}
+                <motion.li
+                  key={l.id}
+                  layout
+                  initial={{ opacity: 0, y: -6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  className="flex gap-3 border-b border-white/[0.07] py-2.5 text-[14px] leading-5 last:border-0"
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-white/85">{l.text}</span>
+                    {!!l.changes?.length && (
+                      <span className="block text-[13px] text-white/50">{l.changes.map((c) => `#${c.tag} ${movement(c.to - c.from)}`).join(" · ")}</span>
+                    )}
+                  </span>
+                  <span className="shrink-0 text-[13px] text-white/40">{ago(l.at)}</span>
                 </motion.li>
               ))}
             </AnimatePresence>
@@ -189,4 +196,15 @@ function TasteRow({ tag, value, onPick }: { tag: string; value: number; onPick: 
       </div>
     </li>
   );
+}
+
+/** How far a topic moved, in words: "up a little", "down a lot". */
+export function movement(delta: number) {
+  if (Math.abs(delta) < 0.01) return "unchanged";
+  return `${delta > 0 ? "up" : "down"} ${Math.abs(delta) >= 0.2 ? "a lot" : "a little"}`;
+}
+
+function ago(at: number) {
+  const s = Math.round((Date.now() - at) / 1000);
+  return s < 60 ? "now" : `${Math.round(s / 60)}m`;
 }

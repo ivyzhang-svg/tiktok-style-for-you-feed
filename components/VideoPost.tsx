@@ -184,7 +184,17 @@ function Progress({ video }: { video: React.RefObject<HTMLVideoElement | null> }
 
 const DOUBLE_TAP_MS = 280;
 
-export function VideoPost({ activity, root, onDoubleTap }: { activity: ActivityResponse; root: React.RefObject<HTMLElement | null>; onDoubleTap: () => void }) {
+export function VideoPost({
+  activity,
+  root,
+  onDoubleTap,
+  onLongPress,
+}: {
+  activity: ActivityResponse;
+  root: React.RefObject<HTMLElement | null>;
+  onDoubleTap: () => void;
+  onLongPress?: () => void;
+}) {
   const media = activity.attachments[0];
   const { ref, paused, togglePause } = useWatchTracking(activity.id, activity.text ?? "Video", root);
   const lastTap = useRef(0);
@@ -192,8 +202,27 @@ export function VideoPost({ activity, root, onDoubleTap }: { activity: ActivityR
   const [hearts, setHearts] = useState<Array<{ id: number; x: number; y: number }>>([]);
   useEffect(() => () => clearTimeout(singleTap.current), []);
 
+  // Hold still for half a second: the long-press menu. Moving (a scroll) cancels it,
+  // and the tap that ends a long-press doesn't also pause the video.
+  const press = useRef<{ t: ReturnType<typeof setTimeout>; x: number; y: number } | null>(null);
+  const pressed = useRef(false);
+  const cancelPress = () => {
+    if (press.current) clearTimeout(press.current.t);
+    press.current = null;
+  };
+  const fire = () => {
+    cancelPress();
+    pressed.current = true;
+    navigator.vibrate?.(10);
+    onLongPress?.();
+  };
+
   // One tap pauses (after a short wait, in case a second tap follows); two taps like.
   function onClick(e: React.MouseEvent<HTMLButtonElement>) {
+    if (pressed.current) {
+      pressed.current = false;
+      return;
+    }
     const now = performance.now();
     if (now - lastTap.current < DOUBLE_TAP_MS) {
       clearTimeout(singleTap.current);
@@ -215,6 +244,19 @@ export function VideoPost({ activity, root, onDoubleTap }: { activity: ActivityR
     <button
       type="button"
       onClick={onClick}
+      onPointerDown={(e) => {
+        pressed.current = false;
+        if (!onLongPress || e.button !== 0) return;
+        press.current = { t: setTimeout(fire, 500), x: e.clientX, y: e.clientY };
+      }}
+      onPointerMove={(e) => press.current && Math.hypot(e.clientX - press.current.x, e.clientY - press.current.y) > 10 && cancelPress()}
+      onPointerUp={cancelPress}
+      onPointerCancel={cancelPress}
+      onContextMenu={(e) => {
+        if (!onLongPress) return;
+        e.preventDefault();
+        if (!pressed.current) fire();
+      }}
       aria-label={paused ? "Play video (double-tap to like)" : "Pause video (double-tap to like)"}
       className="absolute inset-0 block h-full w-full touch-manipulation bg-black"
     >
