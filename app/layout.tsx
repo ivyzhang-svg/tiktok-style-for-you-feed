@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import Script from "next/script";
 import { THEME_SCRIPT } from "@/components/ThemeSwitch";
+import { EMBED_SESSION_SCRIPT } from "@/lib/embed-session";
 import { Figtree } from "next/font/google";
 import "./globals.css";
 
@@ -44,6 +45,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         {/* Applies a saved Light or Dark choice before the page is shown. */}
         <Script id="theme" strategy="beforeInteractive">
           {THEME_SCRIPT}
+        </Script>
+        {/* Keeps the demo working when it's embedded in another site's page. */}
+        <Script id="embed-session" strategy="beforeInteractive">
+          {EMBED_SESSION_SCRIPT}
         </Script>
         {children}
       </body>

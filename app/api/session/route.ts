@@ -6,7 +6,7 @@
 import { NextResponse } from "next/server";
 import { getApiKey } from "@/lib/stream-server";
 import { cookies } from "next/headers";
-import { DEMO_COOKIE, ensureDemoUser, getOrIssueDemoUserId, readDemoUserId } from "@/lib/demo-user";
+import { DEMO_COOKIE, ensureDemoUser, getOrIssueDemoUserId, readDemoUserId, sessionValue } from "@/lib/demo-user";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { FAKE_USERS } from "@/lib/demo-data";
 
@@ -25,7 +25,8 @@ export async function GET(request: Request) {
   try {
     const user = await ensureDemoUser(id, isNew);
     // The cast is public demo data; the Following tab suggests them as people to follow.
-    return NextResponse.json({ apiKey: getApiKey(), user, cast: FAKE_USERS });
+    // `session` is what the cookie holds; an embedded demo sends it back as a header.
+    return NextResponse.json({ apiKey: getApiKey(), user, cast: FAKE_USERS, session: sessionValue(id) });
   } catch (err) {
     // Show a fix on screen instead of a bare "500". The full error is in the
     // server logs; nothing secret is sent to the browser.

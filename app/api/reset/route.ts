@@ -6,7 +6,7 @@
 // from zero too.
 import { NextResponse, after } from "next/server";
 import { getStreamClient } from "@/lib/stream-server";
-import { ensureDemoUser, issueNewDemoUserId, readDemoUserId } from "@/lib/demo-user";
+import { ensureDemoUser, issueNewDemoUserId, readDemoUserId, sessionValue } from "@/lib/demo-user";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { waitForTask } from "@/lib/crowd";
 
@@ -44,5 +44,5 @@ export async function POST(request: Request) {
   // after the reset picks up the same new user from the cookie.
   const newUserId = await issueNewDemoUserId();
   await ensureDemoUser(newUserId, true);
-  return NextResponse.json({ ok: true });
+  return NextResponse.json({ ok: true, session: sessionValue(newUserId) });
 }
