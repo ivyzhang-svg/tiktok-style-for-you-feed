@@ -7,6 +7,7 @@
 import { NextResponse, after } from "next/server";
 import { getStreamClient } from "@/lib/stream-server";
 import { ensureDemoUser, issueNewDemoUserId, readDemoUserId, sessionValue } from "@/lib/demo-user";
+import { refillStock, takeReadyDemo } from "@/lib/demo-pool";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { waitForTask } from "@/lib/crowd";
 
@@ -40,9 +41,12 @@ export async function POST(request: Request) {
     }
   });
 
-  // Set up the replacement user right here, so every open tab that reloads
-  // after the reset picks up the same new user from the cookie.
-  const newUserId = await issueNewDemoUserId();
-  await ensureDemoUser(newUserId, true);
+  // The replacement: a ready-made demo if there is one (lib/demo-pool.ts),
+  // otherwise one built right here, so every open tab that reloads after the
+  // reset picks up the same new user from the cookie.
+  const ready = await takeReadyDemo();
+  const newUserId = await issueNewDemoUserId(ready);
+  if (!ready) await ensureDemoUser(newUserId, true);
+  after(refillStock);
   return NextResponse.json({ ok: true, session: sessionValue(newUserId) });
 }

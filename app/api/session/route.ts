@@ -3,14 +3,16 @@
 // Logs the visitor in as their own demo user (no signup) and returns what the
 // browser needs to connect to Stream Feeds: the public API key and the user.
 // The token itself comes from /api/token so the client can refresh it.
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { getApiKey } from "@/lib/stream-server";
 import { cookies } from "next/headers";
-import { DEMO_COOKIE, ensureDemoUser, getOrIssueDemoUserId, readDemoUserId, sessionValue } from "@/lib/demo-user";
+import { DEMO_COOKIE, demoUserFor, ensureDemoUser, issueNewDemoUserId, readDemoUserId, sessionValue } from "@/lib/demo-user";
+import { refillStock, takeReadyDemo } from "@/lib/demo-pool";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { FAKE_USERS } from "@/lib/demo-data";
 
-// A brand-new visitor's demo is seeded on the first request (a few seconds).
+// A new visitor normally gets a ready-made demo at once (lib/demo-pool.ts). If
+// none is ready, theirs is built on this request (a few seconds).
 export const maxDuration = 60;
 
 export async function GET(request: Request) {
@@ -18,12 +20,18 @@ export async function GET(request: Request) {
   // route is dynamic, and that signal must not be caught below.
   // Each new demo writes ~1,500 follows to Stream, so cap how often one
   // network can start a new one.
-  if (!(await readDemoUserId()) && !rateLimit(`session:${clientIp(request)}`, 10, 60_000)) {
+  const existing = await readDemoUserId();
+  if (!existing && !rateLimit(`session:${clientIp(request)}`, 10, 60_000)) {
     return NextResponse.json({ error: "Too many new demos from your network. Try again in a minute." }, { status: 429 });
   }
-  const { id, isNew } = await getOrIssueDemoUserId();
+  // A new visitor takes a ready-made demo if there is one, and the stock is
+  // topped up after the response, so the next visitor gets one too.
+  const ready = existing ? undefined : await takeReadyDemo();
+  if (!existing) after(refillStock);
+  const id = existing ?? (await issueNewDemoUserId(ready));
+  const isNew = !existing && !ready;
   try {
-    const user = await ensureDemoUser(id, isNew);
+    const user = ready ? demoUserFor(id) : await ensureDemoUser(id, isNew);
     // The cast is public demo data; the Following tab suggests them as people to follow.
     // `session` is what the cookie holds; an embedded demo sends it back as a header.
     return NextResponse.json({ apiKey: getApiKey(), user, cast: FAKE_USERS, session: sessionValue(id) });

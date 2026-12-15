@@ -25,7 +25,7 @@ const COOKIE_MAX_AGE = 60 * 60 * 24 * 7; // one week
 
 export type DemoUser = { id: string; name: string; displayName: string; image: string };
 
-function newDemoUserId() {
+export function newDemoUserId() {
   return "demo-" + crypto.randomUUID().replace(/-/g, "").slice(0, 12);
 }
 
@@ -58,9 +58,11 @@ export async function getOrIssueDemoUserId(): Promise<{ id: string; isNew: boole
   return { id: await issueNewDemoUserId(), isNew: true };
 }
 
-/** Creates a new demo user id and stores it in the visitor's cookie. */
-export async function issueNewDemoUserId(): Promise<string> {
-  const id = newDemoUserId();
+/**
+ * Stores a demo user id in the visitor's cookie: a brand-new one, or a
+ * ready-made demo they just took (lib/demo-pool.ts).
+ */
+export async function issueNewDemoUserId(id: string = newDemoUserId()): Promise<string> {
   (await cookies()).set(DEMO_COOKIE, sessionValue(id), {
     httpOnly: true,
     sameSite: "lax",
@@ -69,6 +71,11 @@ export async function issueNewDemoUserId(): Promise<string> {
     path: "/",
   });
   return id;
+}
+
+/** The visitor as the browser sees them (the same persona for every demo). */
+export function demoUserFor(id: string): DemoUser {
+  return { id, ...DEMO_PERSONA };
 }
 
 // The cast is shared by every visitor, so we only upsert them once per server instance.
@@ -93,7 +100,7 @@ function ensureCast() {
  */
 export async function ensureDemoUser(userId: string, isNew: boolean): Promise<DemoUser> {
   const client = getStreamClient();
-  const user: DemoUser = { id: userId, ...DEMO_PERSONA };
+  const user = demoUserFor(userId);
 
   await Promise.all([
     client.upsertUsers([{ id: user.id, name: user.name, image: user.image, custom: { display_name: user.displayName } }]),

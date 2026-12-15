@@ -13,8 +13,11 @@ import "server-only";
 import { getStreamClient } from "./stream-server";
 import { waitForTask } from "./crowd";
 
-/** A day longer than the cookie (7 days), so nobody loses a demo mid-visit. */
-const KEEP_MS = 8 * 24 * 60 * 60 * 1000;
+/**
+ * Longer than the cookie (7 days) plus the time a ready-made demo can wait to
+ * be handed out (36 hours, lib/demo-pool.ts), so nobody loses a demo mid-visit.
+ */
+const KEEP_MS = 9 * 24 * 60 * 60 * 1000;
 const BATCH = 25;
 const FEED_GROUPS = ["user", "timeline", "foryou", "notification"];
 const DEMO_ID = /^demo-[a-z0-9]{12}$/;
