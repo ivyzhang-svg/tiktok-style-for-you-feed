@@ -32,11 +32,6 @@ export function ForYouPanel() {
 
   return (
     <div className="space-y-6 text-[13px]">
-      {!ranking.on && (
-        <p className="rounded-lg bg-error-bg px-2.5 py-2 text-[12px] leading-4 text-error">
-          Not ranked yet: {ranking.reason} Until then Stream returns the newest first. Watch data is still saved, and the feed re-ranks as soon as it&apos;s on.
-        </p>
-      )}
       {ranking.on && ranking.mode === "preset" && (
         <p className="rounded-lg bg-ink/[0.05] px-2.5 py-2 text-[12px] leading-4 text-ink/75">{ranking.reason}</p>
       )}
@@ -135,7 +130,7 @@ function ThisVideo({ post, rank, total, move, ranked }: { post?: RankedPost; ran
               <span className="font-medium tabular-nums text-ink">Stream&apos;s score: {post.score.toFixed(2)}</span>, after freshness, feedback and creator affinity.
             </>
           ) : (
-            <>Your interests, feedback, freshness and creator affinity are added by Stream once ranking is on.</>
+            <>Stream adds your interests, feedback, freshness and creator affinity to these when it ranks the feed.</>
           )}
         </p>
       </div>

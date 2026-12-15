@@ -23,7 +23,8 @@ import { ensureDemoUser, newDemoUserId } from "./demo-user";
 const STOCK_VERSION = "v2";
 const POOL_USER = `demo-pool-${STOCK_VERSION}`;
 /** How many ready demos to keep. Each one is a full demo in your Stream app. */
-const TARGET = 2;
+// Enough for a burst of visitors (say, right after a post) to all start instantly.
+const TARGET = 6;
 export const MAX_AGE_MS = 36 * 60 * 60 * 1000;
 const DEMO_ID = /^demo-[a-z0-9]{12}$/;
 
