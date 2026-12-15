@@ -209,6 +209,21 @@ body {
   }
 }
 
+/* A panel taller than the phone scrolls; fade the edge with more beyond it
+   rather than cutting a line in half (lib/panel-edges.ts sets these). */
+.stage-panel[data-fade-bottom="true"] {
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 56px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 56px), transparent);
+}
+.stage-panel[data-fade-top="true"] {
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 32px);
+  mask-image: linear-gradient(to bottom, transparent, #000 32px);
+}
+.stage-panel[data-fade-top="true"][data-fade-bottom="true"] {
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 32px, #000 calc(100% - 56px), transparent);
+  mask-image: linear-gradient(to bottom, transparent, #000 32px, #000 calc(100% - 56px), transparent);
+}
+
 /* "Reduce transparency" in the device's settings: frosted surfaces go solid. */
 @media (prefers-reduced-transparency: reduce) {
   .glass,

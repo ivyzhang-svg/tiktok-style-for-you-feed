@@ -9,6 +9,7 @@
 import { createPortal } from "react-dom";
 import { type Feed, useFeedActivities, useNotificationStatus } from "@stream-io/feeds-react-sdk";
 import { useDemo } from "./DemoContext";
+import { usePanelEdges } from "@/lib/panel-edges";
 import { DemoActionList, useDemoActions } from "./TryItSheet";
 import { ForYouPanel } from "./ForYouPanel";
 
@@ -17,6 +18,7 @@ export function SidePanels({ feeds }: { feeds: { posts: Feed; timeline: Feed; fo
   // `wide` is only true after the first client render, when the stage exists.
   const left = wide ? document.getElementById("stage-left") : null;
   const right = wide ? document.getElementById("stage-right") : null;
+  usePanelEdges(left, right);
   if (!left || !right) return null;
   return (
     <>
