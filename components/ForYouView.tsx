@@ -39,6 +39,7 @@ import {
 import { startWatchQueue } from "@/lib/watch-queue";
 import { loadForYou, useForYouData } from "@/lib/for-you-store";
 import { Avatar } from "./Avatar";
+import { PlayerOutline } from "./LoadingSkeleton";
 import { useEscape } from "@/lib/use-escape";
 import { PostPage } from "./PostPage";
 import { VideoPost } from "./VideoPost";
@@ -382,6 +383,12 @@ export function ForYouView({ feed }: { feed: Feed }) {
             </div>
           </section>
         ))}
+        {/* First page on its way: the outline of a video, not an empty black screen. */}
+        {is_loading && visible.length === 0 && (
+          <div className="fy-slide relative">
+            <PlayerOutline />
+          </div>
+        )}
         {!is_loading && visible.length === 0 && (
           <div className="fy-slide grid place-items-center px-10 text-center text-white/70">
             <p>

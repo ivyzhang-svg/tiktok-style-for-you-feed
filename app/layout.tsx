@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import Script from "next/script";
 import { THEME_SCRIPT } from "@/components/ThemeSwitch";
 import { EMBED_SESSION_SCRIPT } from "@/lib/embed-session";
+import { FRAME_FIT_SCRIPT } from "@/lib/frame-fit";
 import { Figtree } from "next/font/google";
 import "./globals.css";
 
@@ -49,6 +50,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         {/* Keeps the demo working when it's embedded in another site's page. */}
         <Script id="embed-session" strategy="beforeInteractive">
           {EMBED_SESSION_SCRIPT}
+        </Script>
+        {/* Keeps the desktop phone frame's shape on short windows. */}
+        <Script id="frame-fit" strategy="beforeInteractive">
+          {FRAME_FIT_SCRIPT}
         </Script>
         {children}
       </body>

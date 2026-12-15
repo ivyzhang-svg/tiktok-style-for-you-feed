@@ -9,6 +9,7 @@
 //       foryou:<id>        the ranked For You videos (read in ForYouView)
 //       notification:<id>  Stream's built-in aggregated notification feed (the Inbox)
 import { StatusBar } from "./StatusBar";
+import { LoadingSkeleton } from "./LoadingSkeleton";
 import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { StreamFeeds, useCreateFeedsClient } from "@stream-io/feeds-react-sdk";
@@ -69,7 +70,7 @@ export function DemoApp() {
             {error ? (
               <Message title="Couldn't start the demo" body={error} />
             ) : !session ? (
-              <Message title="Setting up your demo" body="Videos, friends and a few likes, one moment…" />
+              <LoadingSkeleton status="Setting up your demo…" />
             ) : (
               <ConnectedDemo session={session} />
             )}
@@ -133,7 +134,7 @@ function ConnectedDemo({ session }: { session: Session }) {
     window.scrollTo({ top: 0 });
   }, [view]);
 
-  if (!client || !feeds) return <Message title="Connecting" body="Connecting to Stream Feeds…" />;
+  if (!client || !feeds) return <LoadingSkeleton status="Connecting to Stream Feeds…" />;
 
   return (
     <StreamFeeds client={client}>
