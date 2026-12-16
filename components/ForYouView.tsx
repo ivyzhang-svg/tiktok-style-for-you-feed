@@ -37,7 +37,7 @@ import {
   RiThumbUpLine,
 } from "@remixicon/react";
 import { startWatchQueue } from "@/lib/watch-queue";
-import { loadForYou, useForYouData } from "@/lib/for-you-store";
+import { loadForYou, useForYouData, setLiveCounts } from "@/lib/for-you-store";
 import { Avatar } from "./Avatar";
 import { PlayerOutline } from "./LoadingSkeleton";
 import { useEscape } from "@/lib/use-escape";
@@ -470,6 +470,8 @@ function Overlay({
   const [saved, setSaved] = useState((post.own_bookmarks?.length ?? 0) > 0);
   const savedBefore = (post.own_bookmarks?.length ?? 0) > 0;
   const saves = post.bookmark_count + (saved === savedBefore ? 0 : saved ? 1 : -1);
+  // The panel beside the phone shows these same numbers in the score.
+  useEffect(() => setLiveCounts(post.id, { likes, comments: post.comment_count, saves }), [post.id, likes, post.comment_count, saves]);
 
   async function toggleSave() {
     if (!client) return;

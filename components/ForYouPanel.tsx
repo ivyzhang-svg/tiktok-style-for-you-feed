@@ -11,7 +11,7 @@ import { useState } from "react";
 import { AnimatePresence, LayoutGroup, motion } from "motion/react";
 import { RiArrowDownLine, RiArrowUpLine } from "@remixicon/react";
 import { flushNow, useLiveWatch, useWatchLog } from "@/lib/watch-queue";
-import { type Move, type RankedPost, useCurrentVideo, useForYouData, useMoves, watchTerms } from "@/lib/for-you-store";
+import { type Move, type RankedPost, useCurrentVideo, useForYouData, useLiveCounts, useMoves, watchTerms } from "@/lib/for-you-store";
 
 const secs = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
 const pts = (n: number) => n.toFixed(1);
@@ -85,6 +85,7 @@ export function ForYouPanel() {
 /** The video on screen: its place in the feed, and its score with the real numbers plugged in. */
 function ThisVideo({ post, rank, total, move, ranked }: { post?: RankedPost; rank: number; total: number; move?: Move; ranked: boolean }) {
   const live = useLiveWatch();
+  const counts = useLiveCounts();
   if (!post) {
     return (
       <section>
@@ -93,7 +94,8 @@ function ThisVideo({ post, rank, total, move, ranked }: { post?: RankedPost; ran
       </section>
     );
   }
-  const terms = watchTerms(post);
+  // Likes, comments and saves as the phone shows them now; watch time from the feed.
+  const terms = watchTerms({ ...post, ...counts[post.id] });
   // From Stream, when it ranks the feed: the parts of the score it computes itself.
   const interest = Number(post.score_vars.interest_score ?? NaN);
   const preference = Number(post.score_vars.preference_score ?? NaN);

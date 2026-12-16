@@ -89,7 +89,22 @@ export function setCurrent(next: Current) {
   emit();
 }
 
+/**
+ * Each video's like, comment and save counts as the phone shows them right now
+ * (ForYouView reports them), so the panel's score moves the moment you tap like
+ * instead of waiting for the next time the feed is read.
+ */
+type Counts = { likes: number; comments: number; saves: number };
+let counts: Record<string, Counts> = {};
+export function setLiveCounts(id: string, next: Counts) {
+  const c = counts[id];
+  if (c && c.likes === next.likes && c.comments === next.comments && c.saves === next.saves) return;
+  counts = { ...counts, [id]: next };
+  emit();
+}
+
 const subscribe = (l: () => void) => (listeners.add(l), () => listeners.delete(l));
+export const useLiveCounts = () => useSyncExternalStore(subscribe, () => counts, () => counts);
 export const useForYouData = () => useSyncExternalStore(subscribe, () => data, () => null);
 export const useMoves = () => useSyncExternalStore(subscribe, () => moves, () => moves);
 export const useCurrentVideo = () => useSyncExternalStore(subscribe, () => current, () => null);
