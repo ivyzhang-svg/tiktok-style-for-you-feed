@@ -285,11 +285,19 @@ export function ForYouView({ feed }: { feed: Feed }) {
     scroller.current?.scrollTo({ top: 0 });
   }
 
+  // In the desktop phone frame, the video runs to the top edge under a clear
+  // status bar with white text, as on a real phone (globals.css, data-fy).
+  useEffect(() => {
+    const frame = document.getElementById("app-frame");
+    frame?.setAttribute("data-fy", "on");
+    return () => frame?.removeAttribute("data-fy");
+  }, []);
+
   const open = activities.find((a) => a.id === commentsFor) ?? null;
 
   return (
     <div className="fy-stage relative bg-black text-white">
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex items-center justify-center pt-3">
+      <div className="fy-top pointer-events-none absolute inset-x-0 top-0 z-20 flex items-center justify-center pt-3">
         <div role="tablist" aria-label="Which feed" className="pointer-events-auto flex items-center gap-1 [text-shadow:0_1px_6px_rgba(0,0,0,0.5)]">
           {(
             [
@@ -345,7 +353,7 @@ export function ForYouView({ feed }: { feed: Feed }) {
             exit={{ opacity: 0, y: -6, transition: { duration: 0.18 } }}
             transition={{ type: "spring", stiffness: 460, damping: 32 }}
             aria-live="polite"
-            className="absolute left-1/2 top-14 z-30 flex max-w-[calc(100%-32px)] -translate-x-1/2 items-center gap-1.5 whitespace-nowrap rounded-full border border-white/[0.12] bg-black/55 px-3 py-1.5 text-[12.5px] text-white backdrop-blur-md"
+            className="fy-below-top absolute left-1/2 top-14 z-30 flex max-w-[calc(100%-32px)] -translate-x-1/2 items-center gap-1.5 whitespace-nowrap rounded-full border border-white/[0.12] bg-black/55 px-3 py-1.5 text-[12.5px] text-white backdrop-blur-md"
           >
             <span className="text-white/75">Learned</span>
             {learned.changes!.map((c) => (
@@ -499,7 +507,7 @@ function Overlay({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0 }}
             transition={{ type: "spring", stiffness: 380, damping: 30, delay: 0.2 }}
-            className="pointer-events-none absolute left-3 top-14 inline-flex max-w-[calc(100%-24px)] items-center gap-1.5 rounded-full bg-black/45 py-1 pl-2 pr-3 text-[13px] font-medium backdrop-blur-md"
+            className="fy-below-top pointer-events-none absolute left-3 top-14 inline-flex max-w-[calc(100%-24px)] items-center gap-1.5 rounded-full bg-black/45 py-1 pl-2 pr-3 text-[13px] font-medium backdrop-blur-md"
           >
             <RiArrowUpLine size={15} aria-hidden className="shrink-0" />
             <span className="truncate">

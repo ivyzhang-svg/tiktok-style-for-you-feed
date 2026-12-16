@@ -408,6 +408,28 @@ body {
   .fy-stage {
     height: calc(844px - var(--status-h));
   }
+  /* For You fills the whole phone, status bar area included (ForYouView sets data-fy). */
+  .app-frame[data-fy="on"] .fy-stage {
+    margin-top: calc(-1 * var(--status-h));
+    height: 844px;
+  }
+  .app-frame[data-fy="on"] .fy-top {
+    top: var(--status-h);
+  }
+  /* A soft shade at the top keeps the time and tabs readable on bright video. */
+  .app-frame[data-fy="on"] .fy-stage::after {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    top: 0;
+    height: 140px;
+    background: linear-gradient(rgba(0, 0, 0, 0.32), transparent);
+    pointer-events: none;
+    z-index: 10;
+  }
+  .app-frame[data-fy="on"] .fy-below-top {
+    top: calc(var(--status-h) + 3.5rem);
+  }
 }
 /* Desktop: the Demo controls sit beside the phone, so the rail can sit lower. */
 @media (min-width: 768px) and (min-height: 640px) {
@@ -444,7 +466,8 @@ body {
 
 /* Full-height dark pages (Your For You): the status bar goes clear with white
    text so the page runs to the top of the phone. */
-.app-frame[data-status="dark"] .status-bar {
+.app-frame[data-status="dark"] .status-bar,
+.app-frame[data-fy="on"] .status-bar {
   color: #fff;
   background: transparent;
   -webkit-backdrop-filter: none;
