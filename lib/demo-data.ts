@@ -105,7 +105,7 @@ export const DEMO_POSTS: DemoPost[] = [
  */
 export const FRIEND_POSTS: Array<DemoPost & { author: string }> = [
   { author: "june.on.film", image: "/images/feed/june-dump-1.jpg", text: "The tunnel trail, finally." },
-  { author: "vera.noir", image: "/videos/orange-gates.jpg", video: "/videos/orange-gates.mp4", text: "A thousand orange gates, one quiet minute." },
+  { author: "vera.noir", image: "/videos/orange-gates.jpg", video: "/videos/orange-gates.mp4", text: "A thousand red gates, one quiet minute." },
   { author: "kai.disposable", image: "/images/feed/kai-q2-0.jpg", text: "Sunday wake. Lake was glass." },
   { author: "nell.meadow", image: "/images/feed/nora-q1-0.jpg", text: "She would like to speak to the manager." },
   { author: "wren.outside", image: "/images/feed/sam-q2-2.jpg", text: "First snow up top." },

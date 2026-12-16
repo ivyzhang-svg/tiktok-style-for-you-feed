@@ -124,7 +124,7 @@ export const VIDEOS: Array<{
   likes: number;
   watch: WatchTotals;
 }> = [
-  { slug: "orange-gates", author: "vera.noir", text: "A thousand orange gates, one quiet minute.", tags: ["travel", "japan", "architecture"], likes: 9, watch: { plays: 40, seconds: 150, completions: 30, rewatches: 12 } },
+  { slug: "orange-gates", author: "vera.noir", text: "A thousand red gates, one quiet minute.", tags: ["travel", "japan", "architecture"], likes: 9, watch: { plays: 40, seconds: 150, completions: 30, rewatches: 12 } },
   { slug: "dunes", author: "theo.wanders", text: "Camel's-eye view, day two.", tags: ["travel", "desert"], likes: 7, watch: { plays: 30, seconds: 90, completions: 18, rewatches: 4 } },
   { slug: "cabin-sunset", author: "elsie.north", text: "Sunset from the cabin window.", tags: ["sunset", "nature"], likes: 6, watch: { plays: 25, seconds: 95, completions: 14, rewatches: 3 } },
   { slug: "dusk-water", author: "rafa.k", text: "Dusk on the water.", tags: ["sunset", "water"], likes: 5, watch: { plays: 35, seconds: 60, completions: 8, rewatches: 1 } },

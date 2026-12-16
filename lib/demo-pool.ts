@@ -20,7 +20,7 @@ import { getStreamClient } from "./stream-server";
 import { ensureDemoUser, newDemoUserId } from "./demo-user";
 
 /** Change this when new demos are set up differently, so old stock isn't handed out. */
-const STOCK_VERSION = "v2";
+const STOCK_VERSION = "v3";
 const POOL_USER = `demo-pool-${STOCK_VERSION}`;
 /** How many ready demos to keep. Each one is a full demo in your Stream app. */
 // Enough for a burst of visitors (say, right after a post) to all start instantly.
